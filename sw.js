@@ -1,6 +1,6 @@
 /* Tokyo Haritası service worker: the app works offline after the first visit.
    App shell: stale-while-revalidate (new versions arrive on the next launch). Map tiles + fonts: cache-first. */
-const APP = 'tokyo-app-274d478415', TILES = 'tokyo-harita-1', ESKI = 'tokyo-tiles-v2';   // ESKI: önceki çizim; açık kalmış eski sürüm onu kullanır, yenisi inince uygulama siler
+const APP = 'tokyo-app-c650174b59', TILES = 'tokyo-harita-1', ESKI = 'tokyo-tiles-v2';   // ESKI: önceki çizim; açık kalmış eski sürüm onu kullanır, yenisi inince uygulama siler
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
     const hit = await c.match(path, { ignoreSearch: true }) || await c.match(req, { ignoreSearch: true });
     if (hit) return hit;
     // misses skip the browser's HTTP cache, so a chunk can never come from an older map version than its index
-    const r = await fetch(data ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : req); if (r.ok && data) c.put(path, r.clone()); return r;
+    const r = await fetch(data ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : req); if (r.ok && data) c.put(path, r.clone()).catch(() => { /* yer yok: harita yine çizilir */ }); return r;
   }));
 });
 
