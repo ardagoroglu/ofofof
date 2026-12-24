@@ -1,10 +1,10 @@
 /* Tokyo Haritası service worker: the app works offline after the first visit.
    App shell: stale-while-revalidate (new versions arrive on the next launch). Map tiles + fonts: cache-first. */
-const APP = 'tokyo-app-7f23a58d2b', TILES = 'tokyo-tiles-v2';   // v2: wider map (Haneda, Lake Town)
+const APP = 'tokyo-app-274d478415', TILES = 'tokyo-harita-1', ESKI = 'tokyo-tiles-v2';   // ESKI: önceki çizim; açık kalmış eski sürüm onu kullanır, yenisi inince uygulama siler
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => (k.startsWith('tokyo-app-') && k !== APP) || (k.startsWith('tokyo-tiles-') && k !== TILES)).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => (k.startsWith('tokyo-app-') && k !== APP) || (k.startsWith('tokyo-tiles-') && k !== ESKI) || (k.startsWith('tokyo-harita-') && k !== TILES)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
@@ -21,8 +21,8 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  const data = /^(tiles|fonts)\//.test(path);
-  e.respondWith(caches.open(data ? TILES : APP).then(async c => {
+  const eski = /^(tiles|fonts)\//.test(path), data = eski || /^harita\//.test(path);
+  e.respondWith(caches.open(eski ? ESKI : data ? TILES : APP).then(async c => {
     const hit = await c.match(path, { ignoreSearch: true }) || await c.match(req, { ignoreSearch: true });
     if (hit) return hit;
     // misses skip the browser's HTTP cache, so a chunk can never come from an older map version than its index

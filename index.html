@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="24 Aralık 2026 18:44"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="24 Aralık 2026 19:59"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -2400,7 +2400,7 @@ const HGECE = haritaGece();
 document.documentElement.classList.toggle('gece', GECE); document.documentElement.classList.toggle('hgece', HGECE);
 const tone = (gunduz, gece) => (HGECE ? gece : gunduz);
 const map = L.map('map', { zoomControl: false, preferCanvas: true, minZoom: 9, maxZoom: 19, zoomSnap: 1, zoomDelta: 1, wheelPxPerZoomLevel: 90,
-  maxBounds: [[35.35, 139.2], [36.1, 140.7]], attributionControl: false, tapTolerance: 12 });
+  maxBounds: [[35.40, 138.93], [35.92, 140.45]], attributionControl: false, tapTolerance: 12 });
 const AttrCtl = L.Control.extend({ options: { position: 'bottomright' }, onAdd() {
   const d = L.DomUtil.create('div', 'attr-i');
   d.innerHTML = '<span class="attr-t">© OpenStreetMap katkıcıları · Mini Tokyo 3D · ODPT · MLIT</span><button aria-label="Harita verisinin kaynakları">i</button>';
@@ -2408,7 +2408,7 @@ const AttrCtl = L.Control.extend({ options: { position: 'bottomright' }, onAdd()
 new AttrCtl().addTo(map);
 map.setView([35.6925, 139.7605], 12);
 try { const kv = JSON.parse(sessionStorage.getItem('tokyoMap.keep') || 'null'); sessionStorage.removeItem('tokyoMap.keep'); if (kv && kv.ayar) setTimeout(() => { buildPanel(); panel.classList.add('show'); }, 0); if (kv && isFinite(kv.lat) && isFinite(kv.lng) && isFinite(kv.z)) map.setView([kv.lat, kv.lng], kv.z, { animate: false }); } catch (e) { /* depolama yok */ }
-const VIEW_BOUNDS = L.latLngBounds([35.52, 139.60], [35.90, 139.93]);
+const VIEW_BOUNDS = L.latLngBounds([35.40, 138.93], [35.92, 140.45]);   // harita/ içindeki alan
 map.setMaxBounds(VIEW_BOUNDS); map.options.maxBoundsViscosity = 1;
 function fitMinZoom() { const z = Math.ceil(map.getBoundsZoom(VIEW_BOUNDS, true) - 0.001); map.setMinZoom(Math.max(10, Math.min(13, z))); }
 fitMinZoom(); map.on('resize', fitMinZoom);
@@ -2456,192 +2456,112 @@ function setTiles(on) {
   STATE.tiles = on; updateBase(); refreshLabels();
 }
 function updateBase() {
-  const showFull = !STATE.osm && !STATE.tiles, showOut = STATE.osm;
+  const showFull = !STATE.osm && !STATE.tiles, showOut = false;
   if (showFull) { if (!map.hasLayer(baseLayer)) baseLayer.addTo(map); } else map.removeLayer(baseLayer);
   if (showOut) { if (!map.hasLayer(baseOutLayer)) baseOutLayer.addTo(map); } else map.removeLayer(baseOutLayer);
   if (OSM.mask && OSM.mask._map) OSM.mask.bringToBack();
   if (typeof ctxLayer !== 'undefined') ctxLayer.eachLayer(l => { if (l._map) l.bringToFront(); });   // grey railways above the sea
 }
 
-/* ---- OpenStreetMap vector basemap: BBBike Shortbread tiles packed into chunk files (tiles/) ---- */
-const OSM = { ok: false, idx: null, meta: null, chunks: {}, pending: {}, layer: null };
+/* ---- harita altlığı: yumuşak çizim (OpenStreetMap verisi). Karolar, yazı tipleri, simgeler ve stil harita/ içindeki parçalarda; harita_paketle.py üretir ---- */
+const OSM = { ok: false, idx: null, meta: null, chunks: new Map(), pending: {}, layer: null, stil: null };
+const PARCA_SINIR = 30;                                   // bellekte tutulan parça sayısı (her biri 1-2 MB)
 function osmChunk(i) {
-  if (OSM.chunks[i]) return Promise.resolve(OSM.chunks[i]);
+  const c = OSM.chunks.get(i);
+  if (c) { OSM.chunks.delete(i); OSM.chunks.set(i, c); return Promise.resolve(c); }   // en son kullanılan sona
   const b64 = OSM.meta.enc === 'b64';
-  if (!OSM.pending[i]) OSM.pending[i] = fetch('tiles/' + OSM.meta.chunks[i]).then(r => { if (!r.ok) throw new Error('chunk ' + i); return b64 ? r.text().then(fromB64) : r.arrayBuffer(); })
-    .then(b => { OSM.chunks[i] = b; delete OSM.pending[i]; return b; }, e => { delete OSM.pending[i]; throw e; });
+  if (!OSM.pending[i]) OSM.pending[i] = fetch('harita/' + OSM.meta.chunks[i]).then(r => { if (!r.ok) throw new Error('parça ' + i); return b64 ? r.text().then(fromB64) : r.arrayBuffer(); })
+    .then(b => { OSM.chunks.set(i, b); if (OSM.chunks.size > PARCA_SINIR) OSM.chunks.delete(OSM.chunks.keys().next().value); delete OSM.pending[i]; return b; }, e => { delete OSM.pending[i]; throw e; });
   return OSM.pending[i];
 }
 function fromB64(s) { const bin = atob(s.trim()); const n = bin.length, u = new Uint8Array(n); for (let k = 0; k < n; k++) u[k] = bin.charCodeAt(k); return u.buffer; }
 function gunzip(buf) { return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
-const osmSource = { getZxy: async (z, x, y) => {
-  const t = OSM.idx.get(z + '/' + x + '/' + y); if (!t) return undefined;
-  const b = await osmChunk(t[3]); return { data: await gunzip(b.slice(t[4], t[4] + t[5])) };
-} };
+async function kayit(anahtar) {                           // parçalardaki tek bir kayıt (karo, yazı aralığı, simge, stil)
+  const t = OSM.idx.get(anahtar); if (!t) return undefined;
+  const b = await osmChunk(t[0]); return gunzip(b.slice(t[1], t[1] + t[2]));
+}
+const osmSource = { getZxy: async (z, x, y) => { const d = await kayit(z + '/' + x + '/' + y); return d ? { data: d } : undefined; } };
+const sokakKaro = (x, y) => kayit('y/' + x + '/' + y);    // yürüyüş ağı: z14 sokak karoları
+// WebGL olmayan cihazlar için sade çizim (protomaps-leaflet)
 function osmRules() {
-  const P = protomapsL, ex = st => P.exp(1.55, st);
+  const P = protomapsL, ex = st => P.exp(1.55, st), c = OSM.stil[HGECE ? 'gece' : 'gunduz'].layers, g = HGECE;
   const FF = 'system-ui,-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
-  const kind = f => f.props.kind, tun = f => !!f.props.tunnel, brg = f => !!f.props.bridge;
-  const has = (...ks) => { const s = new Set(ks); return (z, f) => s.has(f.props.kind); };
-  const GREEN = new Set(['park', 'garden', 'grass', 'recreation_ground', 'village_green', 'playground', 'pitch', 'dog_park', 'allotments', 'meadow', 'grassland', 'golf_course']);
-  const WOOD = new Set(['forest', 'wood', 'scrub', 'heath']);
-  const GREY = new Set(['industrial', 'railway', 'brownfield', 'garages', 'construction', 'landfill', 'quarry']);
-  const MAJ = new Set(['motorway', 'trunk']), PRI = new Set(['primary']), MID = new Set(['secondary', 'tertiary']);
-  const MIN = new Set(['unclassified', 'residential', 'living_street', 'pedestrian']), SVC = new Set(['service', 'track']);
-  const FOOT = new Set(['footway', 'path', 'cycleway', 'bridleway']), RAIL = new Set(['rail', 'light_rail', 'narrow_gauge', 'monorail', 'tram', 'funicular', 'subway']);
-  const W = { maj: ex([[10, 1.2], [13, 2.6], [15, 6], [17, 14], [19, 30]]), pri: ex([[11, 1], [13, 2.2], [15, 5], [17, 12], [19, 26]]),
-              mid: ex([[12, 0.8], [14, 1.8], [15, 3.4], [17, 9], [19, 20]]), min: ex([[13, 0.5], [15, 1.8], [16, 3.4], [17, 6], [19, 14]]),
-              svc: ex([[14, 0.4], [16, 1.6], [17, 3], [19, 8]]), foot: ex([[15, 0.7], [17, 1.4], [19, 3]]) };
-  const cas = w => (z, f) => w(z, f) + (z >= 15 ? 2 : 1.2);
-  const road = (set, fillC, casC, w, minz) => [
-    { dataLayer: 'streets', minzoom: minz, symbolizer: new P.LineSymbolizer({ color: casC, width: cas(w), lineCap: 'round', lineJoin: 'round' }), filter: (z, f) => set.has(kind(f)) && !tun(f) },
-    { dataLayer: 'streets', minzoom: minz, symbolizer: new P.LineSymbolizer({ color: fillC, width: w, lineCap: 'round', lineJoin: 'round' }), filter: (z, f) => set.has(kind(f)) && !tun(f) }];
-  const paint = [
-    { dataLayer: 'ocean', symbolizer: new P.PolygonSymbolizer({ fill: '#B9DBEC' }) },
-    { dataLayer: 'water_polygons', symbolizer: new P.PolygonSymbolizer({ fill: '#B9DBEC' }) },
-    { dataLayer: 'land', symbolizer: new P.PolygonSymbolizer({ fill: '#DDEFD0' }), filter: (z, f) => GREEN.has(kind(f)) },
-    { dataLayer: 'land', symbolizer: new P.PolygonSymbolizer({ fill: '#CFE6BF' }), filter: (z, f) => WOOD.has(kind(f)) },
-    { dataLayer: 'land', symbolizer: new P.PolygonSymbolizer({ fill: '#E2E9D9' }), filter: has('cemetery', 'grave_yard') },
-    { dataLayer: 'land', symbolizer: new P.PolygonSymbolizer({ fill: '#F2EDE6' }), filter: has('commercial', 'retail') },
-    { dataLayer: 'land', symbolizer: new P.PolygonSymbolizer({ fill: '#EBE7E1' }), filter: (z, f) => GREY.has(kind(f)) },
-    { dataLayer: 'sites', symbolizer: new P.PolygonSymbolizer({ fill: '#F6E3E3' }), filter: has('hospital') },
-    { dataLayer: 'sites', symbolizer: new P.PolygonSymbolizer({ fill: '#F3EEDC' }), filter: has('school', 'university', 'college') },
-    { dataLayer: 'water_lines', symbolizer: new P.LineSymbolizer({ color: '#B9DBEC', width: ex([[11, 1], [14, 2.5], [16, 5], [18, 10]]) }), filter: (z, f) => ['river', 'canal'].includes(kind(f)) && !tun(f) },
-    { dataLayer: 'water_lines', minzoom: 14, symbolizer: new P.LineSymbolizer({ color: '#B9DBEC', width: ex([[14, 0.6], [18, 2.5]]) }), filter: (z, f) => !['river', 'canal'].includes(kind(f)) && !tun(f) },
-    { dataLayer: 'pier_polygons', symbolizer: new P.PolygonSymbolizer({ fill: '#F7F5F1' }) },
-    { dataLayer: 'bridges', symbolizer: new P.PolygonSymbolizer({ fill: '#F1EEE9', stroke: '#DDD6CC', width: 0.6 }) },
-    { dataLayer: 'street_polygons', symbolizer: new P.PolygonSymbolizer({ fill: '#FBFAF7', stroke: '#E4DED4', width: 0.6 }), filter: (z, f) => !tun(f) },
-    { dataLayer: 'buildings', minzoom: 15, maxzoom: 16.9, symbolizer: new P.PolygonSymbolizer({ fill: '#E5DFD5' }) },
-    { dataLayer: 'buildings', minzoom: 17, symbolizer: new P.PolygonSymbolizer({ fill: '#E7E1D8', stroke: '#D3CABD', width: 0.8 }) },
-    // underground walkways (station passages) and road tunnels, drawn faintly
-    { dataLayer: 'streets', minzoom: 16, symbolizer: new P.LineSymbolizer({ color: '#93ABC6', width: ex([[16, 0.8], [19, 2.5]]), dash: [3, 3], opacity: 0.85 }), filter: (z, f) => tun(f) && (FOOT.has(kind(f)) || kind(f) === 'steps' || kind(f) === 'pedestrian') },
-    { dataLayer: 'streets', minzoom: 13, symbolizer: new P.LineSymbolizer({ color: '#D9D2C7', width: ex([[13, 1], [16, 3], [18, 8]]), dash: [4, 3], opacity: 0.7 }), filter: (z, f) => tun(f) && (MAJ.has(kind(f)) || PRI.has(kind(f)) || MID.has(kind(f))) },
-    // surface railways (our coloured lines are drawn above)
-    { dataLayer: 'streets', minzoom: 12, symbolizer: new P.LineSymbolizer({ color: '#B0A89D', width: ex([[12, 0.6], [15, 1.3], [18, 2.4]]) }), filter: (z, f) => RAIL.has(kind(f)) && !tun(f) },
-    { dataLayer: 'streets', minzoom: 15, symbolizer: new P.LineSymbolizer({ color: '#BCB2A4', width: W.foot, dash: [2, 2] }), filter: (z, f) => FOOT.has(kind(f)) && !tun(f) },
-    { dataLayer: 'streets', minzoom: 15, symbolizer: new P.LineSymbolizer({ color: '#A8907A', width: (z, f) => W.foot(z, f) * 1.6, dash: [1.2, 1.2] }), filter: (z, f) => kind(f) === 'steps' && !tun(f) },
-    ...road(SVC, '#FFFFFF', '#E3DDD3', W.svc, 15),
-    ...road(MIN, '#FFFFFF', '#E1DAD0', W.min, 13),
-    ...road(MID, '#FFFFFF', '#D8CFC2', W.mid, 12),
-    ...road(PRI, '#FFF7E3', '#DCCBA6', W.pri, 10),
-    ...road(MAJ, '#FCE2B1', '#E0BE86', W.maj, 8),
-  ];
-  const txt = (o) => Object.assign({ labelProps: ['name_en', 'name'], fill: '#5B564F', stroke: '#FFFFFF', width: 2.6 }, o);
+  const renk = (id, k) => { const l = c.find(q => q.id === id); return l ? l.paint[k] : '#888'; };
+  const tur = (...ks) => { const s = new Set(ks); return (z, f) => s.has(f.props.kind); };
+  const alan = (id, ...ks) => ({ dataLayer: 'landuse', symbolizer: new P.PolygonSymbolizer({ fill: renk('l-' + id, 'fill-color') }), filter: tur(...ks) });
+  const yerde = f => !f.props.is_tunnel, SERVIS = new Set(['service', 'alley', 'driveway', 'parking_aisle']), ANA = new Set(['trunk', 'primary', 'trunk_link', 'primary_link']);
+  const YOL = [['servis', f => f.props.kind === 'minor_road' && SERVIS.has(f.props.kind_detail), 15, [[15, .6], [17, 2.8], [19, 10]]],
+    ['ara', f => f.props.kind === 'minor_road' && !SERVIS.has(f.props.kind_detail), 13.5, [[13.5, .4], [15, 1.5], [17, 6], [19, 18]]],
+    ['orta', f => f.props.kind === 'major_road' && !ANA.has(f.props.kind_detail), 12, [[12, .6], [15, 3.2], [17, 9.5], [19, 26]]],
+    ['ana', f => f.props.kind === 'major_road' && ANA.has(f.props.kind_detail), 9, [[10, .8], [13, 1.9], [15, 4.6], [17, 12], [19, 32]]],
+    ['oto', f => f.props.kind === 'highway', 8, [[9, 1], [13, 2.4], [15, 5.5], [17, 13], [19, 32]]]];
+  const cizgi = (id, min, w, fl, ek) => ({ dataLayer: 'roads', minzoom: min, symbolizer: new P.LineSymbolizer(Object.assign({ color: renk(id, 'line-color'), width: w, lineCap: 'round', lineJoin: 'round' }, ek || {})), filter: fl });
+  const paint = [alan('ticaret', 'commercial', 'retail'), alan('sanayi', 'industrial', 'railway'), alan('okul', 'school', 'university', 'college', 'kindergarten'), alan('hastane', 'hospital'), alan('mezar', 'cemetery'),
+    alan('park', 'park', 'garden', 'recreation_ground', 'golf_course', 'nature_reserve', 'zoo', 'village_green', 'playground'), alan('cim', 'grass', 'grassland', 'meadow', 'farmland', 'scrub'), alan('orman', 'forest', 'wood'), alan('saha', 'pitch', 'stadium'),
+    { dataLayer: 'water', symbolizer: new P.PolygonSymbolizer({ fill: renk('su', 'fill-color') }), filter: (z, f) => f.geomType === 3 },
+    { dataLayer: 'buildings', minzoom: 16, symbolizer: new P.PolygonSymbolizer({ fill: renk('bina', 'fill-color') }) },
+    cizgi('ray', 13, ex([[13, .6], [16, 1.4], [19, 3]]), (z, f) => f.props.kind === 'rail' && yerde(f)),
+    cizgi('patika', 15.5, ex([[15.5, .6], [19, 2.4]]), (z, f) => f.props.kind === 'path' && yerde(f), { dash: [2, 2] }),
+    ...YOL.map(([id, fl, mn, w]) => cizgi('k-' + id, mn, ex(w.map(([a, b]) => [a, b + 1.6])), (z, f) => fl(f) && yerde(f))),
+    ...YOL.map(([id, fl, mn, w]) => cizgi('y-' + id, mn, ex(w), (z, f) => fl(f) && yerde(f)))];
+  const hale = g ? '#1A2130' : '#FFFFFF', yazi = (id, o) => Object.assign({ labelProps: ['en', 'ja'], fill: renk(id, 'text-color'), stroke: hale, width: 2.6 }, o);
   const label = [
-    { dataLayer: 'place_labels', minzoom: 12.5, maxzoom: 15, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `600 13px ${FF}`, fill: '#6A6359' })), filter: has('city', 'town', 'suburb') },
-    { dataLayer: 'place_labels', minzoom: 14, maxzoom: 17, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `600 12px ${FF}`, fill: '#7A7268' })), filter: has('quarter') },
-    { dataLayer: 'place_labels', minzoom: 16, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `500 11px ${FF}`, fill: '#857D72' })), filter: has('neighbourhood', 'locality', 'island') },
-    { dataLayer: 'water_polygons_labels', minzoom: 13, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `italic 500 12px ${FF}`, fill: '#3B7299' })) },
-    { dataLayer: 'water_lines_labels', minzoom: 13, symbolizer: new P.LineLabelSymbolizer(txt({ font: `italic 500 12px ${FF}`, fill: '#3B7299' })) },
-    { dataLayer: 'street_labels', minzoom: 13, symbolizer: new P.LineLabelSymbolizer(txt({ font: `600 11px ${FF}`, fill: '#6B5A3E' })), filter: (z, f) => MAJ.has(kind(f)) || PRI.has(kind(f)) },
-    { dataLayer: 'street_labels', minzoom: 15, symbolizer: new P.LineLabelSymbolizer(txt({ font: `500 11px ${FF}` })), filter: (z, f) => MID.has(kind(f)) },
-    { dataLayer: 'street_labels', minzoom: 17.5, symbolizer: new P.LineLabelSymbolizer(txt({ font: `500 10.5px ${FF}`, fill: '#6B665F', labelProps: ['name_en'] })), filter: (z, f) => MIN.has(kind(f)) },
-    { dataLayer: 'pois', minzoom: 16, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `600 10.5px ${FF}`, fill: '#2F6F7A' })), filter: (z, f) => !!f.props.tourism },
-    { dataLayer: 'pois', minzoom: 17, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `600 10.5px ${FF}`, fill: '#A43B3B' })), filter: (z, f) => f.props.amenity === 'place_of_worship' },
-    { dataLayer: 'pois', minzoom: 16, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `600 10.5px ${FF}`, fill: '#8E4573' })), filter: (z, f) => ['department_store', 'mall'].includes(f.props.shop) },
-    { dataLayer: 'pois', minzoom: 17.5, symbolizer: new P.CenteredTextSymbolizer(txt({ font: `500 10px ${FF}`, fill: '#6A4C93', labelProps: ['name_en'] })), filter: (z, f) => f.props.shop === 'convenience' },
-  ];
+    { dataLayer: 'places', minzoom: 10, maxzoom: 15, symbolizer: new P.CenteredTextSymbolizer(yazi('ilce', { font: `700 13px ${FF}` })), filter: tur('locality') },
+    { dataLayer: 'places', minzoom: 13, maxzoom: 17, symbolizer: new P.CenteredTextSymbolizer(yazi('semt', { font: `700 12px ${FF}` })), filter: tur('macrohood') },
+    { dataLayer: 'roads', minzoom: 14, symbolizer: new P.LineLabelSymbolizer(yazi('yy-ana', { font: `600 11px ${FF}` })), filter: (z, f) => f.props.kind === 'major_road' && yerde(f) },
+    { dataLayer: 'pois', minzoom: 16, symbolizer: new P.CenteredTextSymbolizer(yazi('semt', { font: `500 10.5px ${FF}` })), filter: (z, f) => f.props.z <= z - 1 && f.props.s !== 'istasyon' }];
   return { paint, label };
 }
-// MapLibre GL style for the Shortbread tiles. Stops are written in Leaflet zoom levels; MapLibre (512px tiles) runs one level lower.
-function osmStyle(meta) {
-  const Z = n => n - 1;
-  const ex = (stops, base = 1.55) => ['interpolate', ['exponential', base], ['zoom'], ...stops.flatMap(([zz, v]) => [Z(zz), v])];
-  const kindIn = (...ks) => ['match', ['get', 'kind'], ks, true, false];
-  const isTun = ['==', ['get', 'tunnel'], true], notTun = ['!=', ['get', 'tunnel'], true];
-  const has = k => ['all', ['has', k], ['!=', ['get', k], '']];
-  const name = ['coalesce', ['get', 'name_en'], ['get', 'name']];
-  const nameEn = ['coalesce', ['get', 'name_en'], ''];   // minor labels: English only (fewer CJK glyphs to rasterise)
-  const FM = ['Noto Sans Medium'], FR = ['Noto Sans Regular'], FI = ['Noto Sans Italic'];
-  const W = { maj: [[10, 1.2], [13, 2.6], [15, 6], [17, 14], [19, 30]], pri: [[11, 1], [13, 2.2], [15, 5], [17, 12], [19, 26]],
-              mid: [[12, 0.8], [14, 1.8], [15, 3.4], [17, 9], [19, 20]], min: [[13, 0.5], [15, 1.8], [16, 3.4], [17, 6], [19, 14]],
-              svc: [[14, 0.4], [16, 1.6], [17, 3], [19, 8]], foot: [[15, 0.7], [17, 1.4], [19, 3]] };
-  const cas = st => st.map(([zz, v]) => [zz, v + (zz >= 15 ? 2 : 1.2)]);
-  const S = { source: 'osm' };
-  const fill = (id, layer, color, filter, minz, extra) => Object.assign({ id, type: 'fill', ...S, 'source-layer': layer, paint: Object.assign({ 'fill-color': color }, extra || {}) }, filter ? { filter } : {}, minz ? { minzoom: Z(minz) } : {});
-  const line = (id, layer, paint, filter, minz) => Object.assign({ id, type: 'line', ...S, 'source-layer': layer, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint }, filter ? { filter } : {}, minz ? { minzoom: Z(minz) } : {});
-  const halo = (color) => ({ 'text-color': color, 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.6, 'text-halo-blur': 0.3 });
-  const sym = (id, layer, layout, paint, filter, minz, maxz) => Object.assign({ id, type: 'symbol', ...S, 'source-layer': layer, layout: Object.assign({ 'text-field': name, 'text-font': FM, 'text-size': 12, 'text-max-width': 8, 'text-padding': 3 }, layout), paint }, filter ? { filter } : {}, minz ? { minzoom: Z(minz) } : {}, maxz ? { maxzoom: Z(maxz) } : {});
-  const roadF = ['all', notTun];
-  const layers = [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#F4F2EE' } },
-    fill('ocean', 'ocean', '#B9DBEC'),
-    fill('water', 'water_polygons', '#B9DBEC'),
-    fill('green', 'land', '#DDEFD0', kindIn('park', 'garden', 'grass', 'recreation_ground', 'village_green', 'playground', 'pitch', 'dog_park', 'allotments', 'meadow', 'grassland', 'golf_course')),
-    fill('wood', 'land', '#CFE6BF', kindIn('forest', 'wood', 'scrub', 'heath')),
-    fill('cemetery', 'land', '#E2E9D9', kindIn('cemetery', 'grave_yard')),
-    fill('commercial', 'land', '#F2EDE6', kindIn('commercial', 'retail')),
-    fill('industrial', 'land', '#EBE7E1', kindIn('industrial', 'railway', 'brownfield', 'garages', 'construction', 'landfill', 'quarry')),
-    fill('hospital', 'sites', '#F6E3E3', kindIn('hospital')),
-    fill('school', 'sites', '#F3EEDC', kindIn('school', 'university', 'college')),
-    line('river', 'water_lines', { 'line-color': '#B9DBEC', 'line-width': ex([[11, 1], [14, 2.5], [16, 5], [18, 10]]) }, ['all', kindIn('river', 'canal'), notTun]),
-    line('stream', 'water_lines', { 'line-color': '#B9DBEC', 'line-width': ex([[14, 0.6], [18, 2.5]]) }, ['all', ['!', kindIn('river', 'canal')], notTun], 14),
-    fill('pier', 'pier_polygons', '#F7F5F1'),
-    fill('bridge-area', 'bridges', '#F1EEE9', null, null, { 'fill-outline-color': '#DDD6CC' }),
-    fill('ped-area', 'street_polygons', '#FBFAF7', notTun, null, { 'fill-outline-color': '#E4DED4' }),
-    fill('building', 'buildings', '#E7E1D8', null, 15, { 'fill-outline-color': '#D3CABD' }),
-    line('tunnel-walk', 'streets', { 'line-color': '#93ABC6', 'line-width': ex([[16, 0.8], [19, 2.5]]), 'line-dasharray': [2, 2], 'line-opacity': 0.85 }, ['all', isTun, kindIn('footway', 'path', 'cycleway', 'steps', 'pedestrian')], 16),
-    line('tunnel-road', 'streets', { 'line-color': '#D9D2C7', 'line-width': ex([[13, 1], [16, 3], [18, 8]]), 'line-dasharray': [2, 1.5], 'line-opacity': 0.7 }, ['all', isTun, kindIn('motorway', 'trunk', 'primary', 'secondary', 'tertiary')], 13),
-    line('rail', 'streets', { 'line-color': '#B0A89D', 'line-width': ex([[12, 0.6], [15, 1.3], [18, 2.4]]) }, ['all', notTun, kindIn('rail', 'light_rail', 'narrow_gauge', 'monorail', 'tram', 'funicular', 'subway')], 12),
-    line('footway', 'streets', { 'line-color': '#BCB2A4', 'line-width': ex(W.foot), 'line-dasharray': [1.5, 1.5] }, ['all', notTun, kindIn('footway', 'path', 'cycleway', 'bridleway')], 15),
-    line('steps', 'streets', { 'line-color': '#A8907A', 'line-width': ex(W.foot.map(([zz, v]) => [zz, v * 1.6])), 'line-dasharray': [0.6, 0.6] }, ['all', notTun, kindIn('steps')], 15),
-  ];
-  const classes = [['svc', ['service', 'track'], '#FFFFFF', '#E3DDD3', 15], ['min', ['unclassified', 'residential', 'living_street', 'pedestrian'], '#FFFFFF', '#E1DAD0', 13],
-                   ['mid', ['secondary', 'tertiary'], '#FFFFFF', '#D8CFC2', 12], ['pri', ['primary'], '#FFF7E3', '#DCCBA6', 10], ['maj', ['motorway', 'trunk'], '#FCE2B1', '#E0BE86', 8]];
-  classes.forEach(([k, kinds, , casC, mz]) => layers.push(line('case-' + k, 'streets', { 'line-color': casC, 'line-width': ex(cas(W[k])) }, ['all', notTun, kindIn(...kinds)], mz)));
-  classes.forEach(([k, kinds, fillC, , mz]) => layers.push(line('road-' + k, 'streets', { 'line-color': fillC, 'line-width': ex(W[k]) }, ['all', notTun, kindIn(...kinds)], mz)));
-  layers.push(
-    sym('place-big', 'place_labels', { 'text-size': 13 }, halo('#6A6359'), kindIn('city', 'town', 'suburb'), 12.5, 15),
-    sym('place-quarter', 'place_labels', { 'text-size': 12 }, halo('#7A7268'), kindIn('quarter'), 14, 17),
-    sym('place-nbh', 'place_labels', { 'text-size': 11, 'text-font': FR }, halo('#857D72'), kindIn('neighbourhood', 'locality', 'island'), 16),
-    sym('water-label', 'water_polygons_labels', { 'text-font': FI }, halo('#3B7299'), null, 13),
-    sym('river-label', 'water_lines_labels', { 'text-font': FI, 'symbol-placement': 'line' }, halo('#3B7299'), null, 13),
-    sym('street-major', 'street_labels', { 'symbol-placement': 'line', 'text-size': 11 }, halo('#6B5A3E'), kindIn('motorway', 'trunk', 'primary'), 13),
-    sym('street-mid', 'street_labels', { 'symbol-placement': 'line', 'text-size': 11, 'text-font': FR, 'text-field': nameEn }, halo('#5B564F'), kindIn('secondary', 'tertiary'), 15),
-    sym('street-minor', 'street_labels', { 'symbol-placement': 'line', 'text-size': 10.5, 'text-font': FR, 'text-field': nameEn }, halo('#6B665F'), kindIn('unclassified', 'residential', 'living_street', 'pedestrian', 'footway', 'path'), 16.5),
-    sym('poi-sight', 'pois', { 'text-size': 10.5 }, halo('#2F6F7A'), has('tourism'), 16),
-    sym('poi-temple', 'pois', { 'text-size': 10.5, 'text-field': nameEn }, halo('#A43B3B'), ['==', ['get', 'amenity'], 'place_of_worship'], 17),
-    sym('poi-store', 'pois', { 'text-size': 10.5 }, halo('#8E4573'), ['match', ['get', 'shop'], ['department_store', 'mall'], true, false], 16),
-    sym('poi-konbini', 'pois', { 'text-size': 10, 'text-font': FR, 'text-field': nameEn }, halo('#6A4C93'), ['match', ['get', 'shop'], ['convenience', 'supermarket'], true, false], 17),
-    sym('poi-koban', 'pois', { 'text-size': 10, 'text-font': FR, 'text-field': nameEn }, halo('#2B4C8C'), ['match', ['get', 'amenity'], ['police', 'pharmacy'], true, false], 17)
-  );
-  return { version: 8, glyphs: 'glyphs://{fontstack}/{range}',
-    sources: { osm: { type: 'vector', tiles: ['chunk://{z}/{x}/{y}'], minzoom: 0, maxzoom: meta.maxzoom, bounds: meta.bounds } },
-    layers };
-}
-/* gece haritası: aynı katmanlar, koyu lacivert zemin; yollar zeminden açık, su koyu mavi, yazılar açık renk ve koyu haleli */
-const NIGHT = {
-  fill: { bg: '#1A202B', ocean: '#0E2A3F', water: '#0E2A3F', green: '#1C3326', wood: '#183022', cemetery: '#232D29', commercial: '#1F2531', industrial: '#1C212B', hospital: '#2E2228', school: '#2B2A22',
-    river: '#0E2A3F', stream: '#0E2A3F', pier: '#252C38', 'bridge-area': '#2A3140', 'ped-area': '#262D3A', building: '#242B37', 'tunnel-walk': '#4E6A8A', 'tunnel-road': '#39414F', rail: '#5B6474', footway: '#566072', steps: '#7A6A5C',
-    'case-svc': '#141922', 'case-min': '#141922', 'case-mid': '#141922', 'case-pri': '#141922', 'case-maj': '#141922',
-    'road-svc': '#343D4C', 'road-min': '#3A4352', 'road-mid': '#434D5E', 'road-pri': '#5A5136', 'road-maj': '#6B5830' },
-  outline: { 'bridge-area': '#3A4252', 'ped-area': '#343C4B', building: '#303847' },
-  text: { 'place-big': '#D5DBE6', 'place-quarter': '#BCC4D0', 'place-nbh': '#A6AFBD', 'water-label': '#7FB6DE', 'river-label': '#7FB6DE', 'street-major': '#C2B38F', 'street-mid': '#AAB2BE', 'street-minor': '#98A0AD',
-    'poi-sight': '#7FC3CF', 'poi-temple': '#E39A9A', 'poi-store': '#D69CC0', 'poi-konbini': '#B9A3DE', 'poi-koban': '#9DB4E6' },
-};
-function nightStyle(st) {
-  st.layers.forEach(l => { const p = l.paint || (l.paint = {});
-    if (l.type === 'background' && NIGHT.fill[l.id]) p['background-color'] = NIGHT.fill[l.id];
-    else if (l.type === 'fill') { if (NIGHT.fill[l.id]) p['fill-color'] = NIGHT.fill[l.id]; if (NIGHT.outline[l.id]) p['fill-outline-color'] = NIGHT.outline[l.id]; }
-    else if (l.type === 'line' && NIGHT.fill[l.id]) p['line-color'] = NIGHT.fill[l.id];
-    else if (l.type === 'symbol') { if (NIGHT.text[l.id]) p['text-color'] = NIGHT.text[l.id]; p['text-halo-color'] = '#141922'; } });
+/* Stil MapLibre yakınlığıyla yazılı (Leaflet'ten 1 küçük). Uygulamanın kendi istasyonları, hatları ve iğneleri üstte çizilir; altlıktaki aynı istasyonlar bu yüzden gizlenir. */
+function osmStyle() {
+  const st = JSON.parse(JSON.stringify(OSM.stil[HGECE ? 'gece' : 'gunduz'])), m = OSM.meta;
+  Object.values(st.sources).forEach(s => { s.tiles = ['chunk://{z}/{x}/{y}']; s.bounds = m.bounds; delete s.attribution; });
+  st.sources.y.minzoom = m.minzoom; st.sources.y.maxzoom = m.maxzoom;
+  st.glyphs = 'glyphs://{fontstack}/{range}'; st.sprite = 'simge://x/simge-' + (HGECE ? 'gece' : 'gunduz');
+  const ad = [...new Set(D.stations.flatMap(s => [s.n, s.ja]).filter(Boolean))];
+  const bizim = ['all', ['==', ['get', 's'], 'istasyon'], ['any', ['in', ['coalesce', ['get', 'en'], '-'], ['literal', ad]], ['in', ['coalesce', ['get', 'ja'], '-'], ['literal', ad]]]];
+  st.layers.forEach(l => { if (l['source-layer'] === 'pois') l.filter = ['all', l.filter, ['!', bizim], ['any', ['!', ['match', ['get', 's'], ['hastane', 'posta', 'dis'], true, false]], ['>=', ['zoom'], ['+', ['get', 'z'], 1]]]]; });
+  st.sources.dolu = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+  st.layers.push({ id: 'dolu', type: 'symbol', source: 'dolu', layout: { 'icon-image': 'bos', 'icon-size': ['get', 'b'], 'icon-allow-overlap': true, 'icon-padding': 1 } });
   return st;
 }
-const FONT_DIR = { 'Noto Sans Regular': 'noto-regular', 'Noto Sans Medium': 'noto-medium', 'Noto Sans Italic': 'noto-italic' };
-const FONT_RANGES = new Set(['0-255', '256-511', '512-767', '768-1023', '8192-8447', '8448-8703', '12288-12543', '65280-65535']);
 function registerProtocols() {
-  maplibregl.addProtocol('chunk', async (params) => {
-    const m = params.url.match(/chunk:\/\/(\d+)\/(\d+)\/(\d+)/);
-    const r = m && await osmSource.getZxy(+m[1], +m[2], +m[3]);
-    return { data: r ? r.data : new ArrayBuffer(0) };
+  const bos = () => ({ data: new ArrayBuffer(0) });
+  maplibregl.addProtocol('chunk', async p => ({ data: await kayit(p.url.slice(8)) || new ArrayBuffer(0) }));
+  maplibregl.addProtocol('glyphs', async p => {
+    const m = p.url.match(/glyphs:\/\/([^/]+)\/(\d+-\d+)/); if (!m) return bos();
+    const d = await kayit('f/' + decodeURIComponent(m[1]).split(',')[0].trim() + '/' + m[2]); return d ? { data: d } : bos();
   });
-  maplibregl.addProtocol('glyphs', async (params) => {
-    const m = params.url.match(/glyphs:\/\/(.+)\/(\d+-\d+)/); if (!m) return { data: new ArrayBuffer(0) };
-    const stack = decodeURIComponent(m[1]).split(',')[0].trim(); const dir = FONT_DIR[stack] || 'noto-regular';
-    if (!FONT_RANGES.has(m[2])) return { data: new ArrayBuffer(0) };
-    const r = await fetch(`fonts/${dir}/${m[2]}.txt`); if (!r.ok) return { data: new ArrayBuffer(0) };
-    return { data: fromB64(await r.text()) };
+  maplibregl.addProtocol('simge', async p => {
+    const f = p.url.replace(/^.*\//, ''), d = await kayit('s/' + f); if (!d) throw new Error('simge ' + f);
+    return { data: /\.json$/.test(f) ? JSON.parse(new TextDecoder().decode(d)) : d };
   });
+}
+/* Altlığın yazıları iğnelerin, istasyon adlarının ve çıkışların altına girmesin: ekrandaki kutuların yeri haritaya görünmez simge olarak verilir. */
+let doluT = 0;
+function doluGuncelle() { clearTimeout(doluT); doluT = setTimeout(doluYaz, 120); }
+function doluYaz() {
+  const gl = OSM.layer && OSM.engine === 'gl' && map.hasLayer(OSM.layer) && OSM.layer.getMaplibreMap(); if (!gl || map._animatingZoom) return;
+  const s = gl.getSource && gl.getSource('dolu'); if (!s) return;
+  const k = map.getContainer().getBoundingClientRect(), f = [];
+  ['pois', 'stlbl', 'exits', 'routemk', 'sel'].forEach(ad => map.getPane(ad).querySelectorAll('.st-label, .poi-mk, .poi-mk *, .ex-mk, .ex-mk *').forEach(el => {
+    if (el.ownerSVGElement) return;
+    const q = el.getBoundingClientRect(), h = Math.min(q.height, 40), n = h >= 6 && q.width >= 6 ? Math.min(12, Math.ceil(q.width / h)) : 0;
+    if (!n || q.right < k.left - 60 || q.left > k.right + 60 || q.bottom < k.top - 60 || q.top > k.bottom + 60) return;
+    for (let i = 0; i < n; i++) {
+      const x = n === 1 ? (q.left + q.right) / 2 : q.left + h / 2 + i * (q.width - h) / (n - 1), ll = map.containerPointToLatLng([x - k.left, (q.top + q.bottom) / 2 - k.top]);
+      f.push({ type: 'Feature', properties: { b: h / 10 }, geometry: { type: 'Point', coordinates: [ll.lng, ll.lat] } });
+    }
+  }));
+  s.setData({ type: 'FeatureCollection', features: f });
+}
+function doluKur(gl) {
+  gl.on('styleimagemissing', e => { if (e.id === 'bos' && !gl.hasImage('bos')) gl.addImage('bos', { width: 10, height: 10, data: new Uint8Array(400) }); });
+  gl.on('load', doluGuncelle);
+  if (OSM.gozcu) return;
+  OSM.gozcu = new MutationObserver(doluGuncelle);
+  ['pois', 'stlbl', 'exits', 'sel'].forEach(ad => OSM.gozcu.observe(map.getPane(ad), { childList: true, subtree: true }));
+  map.on('moveend zoomend', doluGuncelle);
 }
 function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 let ENGINE = 'gl'; try { ENGINE = localStorage.getItem('tokyoMap.engine') || 'gl'; } catch (e) { /* storage unavailable */ }
@@ -2672,13 +2592,13 @@ function makeOsmLayer(engine) {
   if (engine === 'canvas') {
     const rules = osmRules();
     return protomapsL.leafletLayer({ url: osmSource, maxDataZoom: j.maxzoom, paintRules: rules.paint, labelRules: rules.label, pane: 'osm',
-      bounds: [[j.bounds[1], j.bounds[0]], [j.bounds[3], j.bounds[2]]], noWrap: true, attribution: '© OpenStreetMap katkıcıları (BBBike)',
+      bounds: [[j.bounds[1], j.bounds[0]], [j.bounds[3], j.bounds[2]]], noWrap: true, attribution: '© OpenStreetMap katkıcıları',
       devicePixelRatio: Math.min(1.5, window.devicePixelRatio || 1) });
   }
   if (!OSM.protocols) { registerProtocols(); OSM.protocols = true; }
-  return new SmoothGL({ style: HGECE ? nightStyle(osmStyle(j)) : osmStyle(j), pane: 'osm', interactive: false, fadeDuration: 0, attribution: '© OpenStreetMap katkıcıları (BBBike)',
-      pixelRatio: Math.min(2, window.devicePixelRatio || 1), maxTileCacheSize: 300, refreshExpiredTiles: false, crossSourceCollisions: false,
-      localIdeographFontFamily: '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif', padding: 0.3 });
+  return new SmoothGL({ style: osmStyle(), pane: 'osm', interactive: false, fadeDuration: 0, attribution: '© OpenStreetMap katkıcıları',
+      pixelRatio: Math.min(2, window.devicePixelRatio || 1), maxTileCacheSize: 300, refreshExpiredTiles: false, crossSourceCollisions: true,
+      localIdeographFontFamily: false, padding: 0.3 });
 }
 function setEngine(engine) {
   if (engine === 'gl' && !glOK()) engine = 'canvas';
@@ -2687,7 +2607,7 @@ function setEngine(engine) {
   if (OSM.layer && map.hasLayer(OSM.layer)) map.removeLayer(OSM.layer);
   OSM.layer = makeOsmLayer(engine); OSM.engine = engine; ENGINE = engine;
   try { localStorage.setItem('tokyoMap.engine', engine); } catch (e) { /* ignore */ }
-  if (was) OSM.layer.addTo(map);
+  if (was) { OSM.layer.addTo(map); if (engine === 'gl') doluKur(OSM.layer.getMaplibreMap()); }
 }
 function addNoDataMask(j) {
   const B = VIEW_BOUNDS, w = j.bounds[0], s = j.bounds[1], e = j.bounds[2], n = j.bounds[3];
@@ -2700,9 +2620,10 @@ function addNoDataMask(j) {
 async function initOsm() {
   if ((!glOK() && !canvasOK()) || typeof DecompressionStream === 'undefined' || location.protocol === 'file:') return false;
   try {
-    const r = await fetch('tiles/index.json'); if (!r.ok) return false;
-    const j = await r.json(); OSM.meta = j; OSM.idx = new Map(j.tiles.map(t => [t[0] + '/' + t[1] + '/' + t[2], t]));
-    await osmChunk(0);
+    const r = await fetch('harita/dizin.json', { cache: 'no-cache' }); if (!r.ok) return false;
+    const j = await r.json(); OSM.meta = j; OSM.idx = new Map(j.kayit.map(t => [t[0], t.slice(1)])); delete j.kayit;
+    new Set([1, (OSM.idx.get('f/700/19968-20223') || [1])[0]]).forEach(i => osmChunk(i).catch(() => { /* gerektiğinde yeniden istenir */ }));   // ilk ekranın parçaları stili beklemeden
+    OSM.stil = JSON.parse(new TextDecoder().decode(await kayit('stil')));
     setEngine(ENGINE);
     OSM.ok = true; setOsm(true); addNoDataMask(j);
     setTimeout(() => { if (ROUTE) refineRoute(ROUTE.d, ROUTE.r); else if (CUR && originInfo().kind === 'gps') rerender();   // walking paths need the street tiles
@@ -2713,7 +2634,7 @@ async function initOsm() {
 function setOsm(on, keepTiles) {
   if (!OSM.ok) return;
   if (on && STATE.tiles && !keepTiles) setTiles(false);
-  if (on) OSM.layer.addTo(map); else map.removeLayer(OSM.layer);
+  if (on) { OSM.layer.addTo(map); if (OSM.engine === 'gl') doluKur(OSM.layer.getMaplibreMap()); } else map.removeLayer(OSM.layer);
   STATE.osm = on; updateBase(); restyle();
 }
 
@@ -3261,7 +3182,7 @@ $('#btnLayers').addEventListener('click', () => openMapSet());
 panel.addEventListener('click', e => {
   if (e.target === panel) { panel.classList.remove('show'); return; }
   const sy = e.target.closest('[data-sync]'); if (sy) { syncAction(sy.dataset.sync); return; }
-  if (e.target.closest('[data-off]')) { offlineDownload(); buildPanel(); return; }
+  if (e.target.closest('[data-off]')) { offlineDownload(true); buildPanel(); return; }
   if (e.target.closest('[data-upd]')) { forceUpdate(); return; }
   const lr = e.target.closest('[data-line]');
   if (lr) { panel.classList.remove('show'); selectLine(lr.dataset.line); return; }
@@ -3433,7 +3354,7 @@ function walkTable(pt) {
 async function wnLoad(lls, margin) {      // street tiles for the walking network (offline once the map is downloaded)
   if (!OSM.idx || typeof WN === 'undefined') return false;
   if (WN.stats().v > 700000) WN.reset();
-  for (const [x, y] of WN.tilesFor(lls, margin)) { let r = null; try { r = await osmSource.getZxy(14, x, y); } catch (e) { /* missing tile */ } WN.addTile(x, y, r ? r.data : null); }
+  for (const [x, y] of WN.tilesFor(lls, margin)) { let r = null; try { r = await sokakKaro(x, y); } catch (e) { /* missing tile */ } WN.addTile(x, y, r || null); }
   return true;
 }
 // distances from the GPS position / picked point to the exits around it; the routes are redone when they arrive
@@ -4357,32 +4278,35 @@ if (SYNC_HOST) {
 
 /* ---- offline map for the home-screen app (service worker + cache) ---- */
 const PWA = !!window.TM_PWA && 'serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
-const TILE_CACHE = 'tokyo-tiles-v2';   // keep in step with sw.js
-const OFF = { total: 0, have: 0, busy: false, done: false };
-function offlineFiles() {
-  const files = ['tiles/index.json'];
-  if (OSM.meta) OSM.meta.chunks.forEach(c => files.push('tiles/' + c));
-  Object.values(FONT_DIR).forEach(dir => FONT_RANGES.forEach(r => files.push(`fonts/${dir}/${r}.txt`)));
-  return files;
-}
+const TILE_CACHE = 'tokyo-harita-1';   // sw.js ile aynı; harita/ içeriği değişince ikisinde de artırılır
+const OFF = { total: 0, have: 0, busy: false, done: false, merkez: false };
+// parçalar merkezden dışa sıralı: önce hatların ve listedeki yerlerin olduğu alan, sonra bütün Tokyo
+function offlineFiles() { return ['harita/dizin.json', ...OSM.meta.chunks.map(c => 'harita/' + c)]; }
+async function offlineVar(c) { const kok = new URL('./', location.href).pathname; return new Set((await c.keys()).map(q => new URL(q.url).pathname.replace(kok, ''))); }
 async function offlineCheck(start) {
   if (!PWA || !window.caches || !OSM.meta) return;
-  const c = await caches.open(TILE_CACHE); const files = offlineFiles(); let have = 0;
-  for (const f of files) if (await c.match(f)) have++;
-  Object.assign(OFF, { total: files.length, have, done: have === files.length }); updateOffUi();
+  const files = offlineFiles(), v = await offlineVar(await caches.open(TILE_CACHE)), have = files.filter(f => v.has(f)).length;
+  Object.assign(OFF, { total: files.length, have, done: have === files.length, merkez: files.slice(0, OSM.meta.merkez + 1).every(f => v.has(f)) }); updateOffUi();
+  if (OFF.merkez) eskiHaritaSil();
   if (start && !OFF.done) offlineDownload();
 }
-async function offlineDownload() {
+function eskiHaritaSil() { caches.delete('tokyo-tiles-v2').catch(() => { /* bir sonraki açılışta */ }); }   // eski çizim, yenisi inene kadar durur
+async function offlineDownload(elle) {
   if (OFF.busy || !PWA) return; OFF.busy = true; updateOffUi();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
-  const c = await caches.open(TILE_CACHE); const files = offlineFiles(); let have = 0, fail = 0;
+  const c = await caches.open(TILE_CACHE), files = offlineFiles(), v = await offlineVar(c), ag = navigator.connection; let have = 0, fail = 0, k = 0;
   for (const f of files) {
-    if (await c.match(f)) { have++; continue; }
-    try { const r = await fetch(f, { cache: 'no-cache' }); if (r.ok) { await c.put(f, r); have++; } else fail++; } catch (e) { fail++; }
+    const cevre = k++ > OSM.meta.merkez;
+    if (v.has(f)) { have++; } else {
+      if (cevre && !elle && ag && (ag.saveData || ag.type === 'cellular')) break;       // hücresel ağda çevre kendiliğinden inmez
+      try { const r = await fetch(f, { cache: 'no-cache' }); if (r.ok) { if (!(await c.match(f))) await c.put(f, r); have++; } else fail++; } catch (e) { fail++; }
+      if (fail > 5) break;
+    }
+    if (k === OSM.meta.merkez + 1 && !fail && !OFF.merkez) { OFF.merkez = true; eskiHaritaSil(); toast('Harita çevrimdışı kullanıma hazır'); }
     OFF.have = have; OFF.total = files.length; updateOffUi();
   }
   OFF.busy = false; OFF.done = have === files.length; updateOffUi();
-  if (OFF.done) toast('Harita çevrimdışı kullanıma hazır'); else if (fail) toast('Çevrimdışı indirme yarım kaldı; internet gelince devam eder');
+  if (fail && !OFF.merkez) toast('Çevrimdışı indirme yarım kaldı; internet gelince devam eder');
 }
 async function forceUpdate() {
   toast('Güncelleme kontrol ediliyor…');
@@ -4407,11 +4331,14 @@ function offPanelHtml() {
   if (!PWA) return '';
   const pct = OFF.total ? Math.round(OFF.have / OFF.total * 100) : 0;
   return `<div class="sec"><h3>Uygulama sürümü</h3><div class="sy-st">Bu telefondaki sürüm: <b>${esc(window.TM_BUILD || '?')}</b></div><div class="sy-st" style="font-size:11.5px;color:var(--muted)">Ekran: ${esc(viewInfo())}</div><div class="btns"><button class="btn" data-upd="1">Güncellemeleri kontrol et</button></div></div>
-    <div class="sec"><h3>Çevrimdışı harita</h3><div class="sy-st" id="offSt">${OFF.done ? 'Hazır: sokak haritası, fontlar ve rotalar internetsiz çalışır.' : OFF.busy ? `İndiriliyor… %${pct}` : `İnternetsiz kullanım için haritayı telefona indir (~${OSM.meta && OSM.meta.size ? Math.round(OSM.meta.size / 1e6 + 2) : 50} MB, Wi-Fi önerilir). %${pct} hazır.`}</div>
-    <div class="off-bar"><i id="offBar" style="width:${pct}%"></i></div>${OFF.done || OFF.busy ? '' : '<div class="btns"><button class="btn primary" data-off="1">Şimdi indir</button></div>'}</div>`;
+    <div class="sec"><h3>Çevrimdışı harita</h3><div class="sy-st" id="offSt">${offYazi()}</div>
+    <div class="off-bar"><i id="offBar" style="width:${pct}%"></i></div>${OFF.done || OFF.busy ? '' : '<div class="btns"><button class="btn primary" data-off="1">İndir</button></div>'}</div>`;
 }
-function updateOffUi() { const s = $('#offSt'), b = $('#offBar'); if (!s) return; const pct = OFF.total ? Math.round(OFF.have / OFF.total * 100) : 0;
-  s.textContent = OFF.done ? 'Hazır: sokak haritası, fontlar ve rotalar internetsiz çalışır.' : OFF.busy ? `İndiriliyor… %${pct}` : `%${pct} hazır`; if (b) b.style.width = pct + '%'; }
+function offYazi() {
+  const pct = OFF.total ? Math.round(OFF.have / OFF.total * 100) : 0, mb = OSM.meta ? Math.round(OSM.meta.size / 1e6) : 0;
+  return OFF.done ? `Bütün Tokyo hazır · ${mb} MB` : `${OFF.merkez ? 'Merkez hazır · bütün Tokyo' : 'Tokyo'} %${pct} · ${mb} MB`;
+}
+function updateOffUi() { const s = $('#offSt'), b = $('#offBar'); if (!s) return; s.textContent = offYazi(); if (b) b.style.width = (OFF.total ? Math.round(OFF.have / OFF.total * 100) : 0) + '%'; }
 if (PWA) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { /* not available */ });
   // a home-screen app is usually resumed rather than reloaded, so look for a new version whenever it comes back to the front
@@ -5459,7 +5386,9 @@ if (IOS_SA) setTimeout(healViewport, 900);      // açılışta da kısa geldiys
 window.TokyoMap = { map, OSM, restyle, zlive: ZLIVE, routeTo: d => routeTo(d), setOrigin: o => setOrigin(o), planItems: () => planItems(),
   tg: { doc: () => DOC, local: () => LOCAL, people: () => PEOPLE, sync: () => syncNow(), point: ll => openPoint(ll), invite: () => inviteLink(), ls: k => listShared(k), cfg: () => SCFG, sy: () => SYNC } };
 renderChips(); restyle();
-initOsm().then(ok => { if (!ok) probeTiles(); else setTimeout(() => offlineCheck(true), 2500); });
+initOsm().then(ok => { if (!ok) return probeTiles();
+  let bir = false; const basla = () => { if (bir) return; bir = true; setTimeout(() => offlineCheck(true), 800); };      // indirme, ekrandaki harita çizildikten sonra başlar
+  const gl = OSM.engine === 'gl' && OSM.layer.getMaplibreMap(); if (gl) gl.once('idle', basla); setTimeout(basla, gl ? 20000 : 2500); });
 // initial hash
 const h0 = decodeURIComponent((location.hash || '').slice(1));
 function openHash(h) {
