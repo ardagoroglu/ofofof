@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="24 Aralık 2026 21:14"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="24 Aralık 2026 21:23"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -2575,7 +2575,9 @@ function registerProtocols() {
     const d = await kayit('f/' + decodeURIComponent(m[1]).split(',')[0].trim() + '/' + m[2]); return d ? { data: d } : bos();
   });
   maplibregl.addProtocol('simge', async p => {
-    const f = p.url.replace(/^.*\//, ''), d = await kayit('s/' + f); if (!d) throw new Error('simge ' + f);
+    let f = p.url.replace(/^.*\//, '');
+    if (!/\.(json|png)$/.test(f)) f += (devicePixelRatio > 1 ? '@2x' : '') + (p.type === 'json' ? '.json' : '.png');      // eski WebView (Chromium 124) https olmayan adrese uzantıyı ekleyemiyor
+    const d = await kayit('s/' + f); if (!d) throw new Error('simge ' + f);
     return { data: /\.json$/.test(f) ? JSON.parse(new TextDecoder().decode(d)) : d };
   });
 }
