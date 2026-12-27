@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:42"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:50"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -1783,7 +1783,6 @@ html.gece #ceviri .backb svg{stroke:#EEF1F6}
 /* ---- konuşma çevirisi (konusma.js) ---- */
 #konusma{position:absolute;inset:0;z-index:1500;background:var(--kagit);color:var(--murekkep);display:none;flex-direction:column;padding:calc(var(--safe-top) + 10px) 0 calc(var(--safe-bottom) + 10px)}
 #konusma.show{display:flex}
-#app:has(#konusma.show) #toast{z-index:1600}
 #konusma [hidden]{display:none!important}
 #konusma p{margin:0}
 #konusma :where(button:not(.closex)){border:0;color:inherit;font-family:inherit;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;padding:0;cursor:pointer}
@@ -1802,7 +1801,7 @@ html.gece #ceviri .backb svg{stroke:#EEF1F6}
 #konusma .x.uzun{font-size:20px}
 #konusma .x.ipucu{font-weight:500;font-size:20px;color:var(--tas)}
 #konusma .r{margin-top:6px;font-size:15px;line-height:1.4;opacity:.75}
-#konusma .e{margin-top:8px;font-size:15px;font-weight:700}
+#konusma .e{margin-top:8px;font-size:16px;line-height:1.4;font-weight:700}
 #konusma .yeni{height:44px;margin-top:8px;padding:0 14px;border-radius:12px;font-size:14px;background:var(--plaka)}
 #konusma .kn-alt{display:flex;align-items:center;gap:8px;padding:8px 14px 14px}
 #konusma .kn-s{flex:none;width:44px;height:44px;border-radius:50%;background:var(--plaka)}
@@ -2713,13 +2712,72 @@ function osmStyle() {
   const ad = [...new Set(D.stations.flatMap(s => [s.n, s.ja]).filter(Boolean))];
   const bizim = ['all', ['==', ['get', 's'], 'istasyon'], ['any', ['in', ['coalesce', ['get', 'en'], '-'], ['literal', ad]], ['in', ['coalesce', ['get', 'ja'], '-'], ['literal', ad]]]];
   st.layers.forEach(l => { if (l['source-layer'] === 'pois') l.filter = ['all', l.filter, ['!', bizim], ['any', ['!', ['match', ['get', 's'], ['hastane', 'posta', 'dis'], true, false]], ['>=', ['zoom'], ['+', ['get', 'z'], 1]]]]; });
+  uzakAyrinti(st);
   st.sources.dolu = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
   st.layers.push({ id: 'dolu', type: 'symbol', source: 'dolu', layout: { 'icon-image': 'bos', 'icon-size': ['get', 'b'], 'icon-allow-overlap': true, 'icon-padding': 1 } });
   return st;
 }
+/* Hatlar kapalıyken uzak görünüm boş kalmasın: 'u' kaynağı her karo için bir kademe ayrıntılı dört karoyu birleştirir (uzakKaro). Katmanlar yalnız hatlar kapalıyken görünür, sokak düzeyinde biter. */
+const UZAK = 13, hatYok = () => !D.lines.some(lineVisible);
+/* Dört alt karoyu tek vektör karoya çevirir. Üst karonun boyu 2 kat (extent) sayıldığından koordinatlar aynen kalır, yalnız ilk noktaya kayma eklenir; özellik tabloları uç uca konur. */
+const UZAK_KAT = new Set(['landuse', 'water', 'roads', 'places', 'pois']);
+async function uzakKaro(z, x, y) {
+  const alt = await Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(async ([i, j]) => ({ i, j, d: await kayit((z + 1) + '/' + (2 * x + i) + '/' + (2 * y + j)) })));
+  const oku = (b, p) => { let v = 0, k = 1, c; do { c = b[p.i++]; v += (c & 127) * k; k *= 128; } while (c > 127); return v; };
+  const yaz = (o, v) => { while (v > 127) { o.push(v % 128 | 128); v = Math.floor(v / 128); } o.push(v); };
+  const gez = (b, f) => { const p = { i: 0 }; while (p.i < b.length) { const t = oku(b, p), w = t & 7, s = p.i; let v; if (w === 0) v = oku(b, p); else { const n = w === 2 ? oku(b, p) : w === 5 ? 4 : 8; v = b.subarray(p.i, p.i + n); p.i += n; } f(t >> 3, v, w, s); } };
+  const kat = new Map(), td = new TextDecoder(), kod = (o, no, v) => { yaz(o, no << 3 | 2); yaz(o, v.length); for (let i = 0; i < v.length; i++) o.push(v[i]); };
+  for (const { i: ki, j: kj, d } of alt) {
+    if (!d) continue;
+    gez(new Uint8Array(d), (no, L_) => {
+      if (no !== 3) return;
+      let ad = '', boy = 4096, adB; const F = [], K = [], V = [];
+      gez(L_, (n, v) => { if (n === 1) { ad = td.decode(v); adB = v; } else if (n === 2) F.push(v); else if (n === 3) K.push(v); else if (n === 4) V.push(v); else if (n === 5) boy = v; });
+      if (!UZAK_KAT.has(ad)) return;
+      const H = kat.get(ad) || { adB, boy, f: [], k: [], v: [] }; kat.set(ad, H); const k0 = H.k.length, v0 = H.v.length;
+      H.k.push(...K); H.v.push(...V);
+      F.forEach(b => {
+        const o = [];
+        gez(b, (n, v, w) => {
+          if (n === 2) { const p = { i: 0 }, t = []; while (p.i < v.length) { yaz(t, oku(v, p) + k0); yaz(t, oku(v, p) + v0); } kod(o, 2, t); }
+          else if (n === 4) {                              // [komut, dx, dy, ...]: ilk noktanın zikzak kodlu değerine kayma
+            const p = { i: 0 }, t = [], kay = q => { const u = oku(v, p), s = (u % 2 ? -(u + 1) / 2 : u / 2) + q * boy; yaz(t, s < 0 ? -2 * s - 1 : 2 * s); };
+            yaz(t, oku(v, p)); kay(ki); kay(kj); for (; p.i < v.length; p.i++) t.push(v[p.i]); kod(o, 4, t);
+          } else if (w === 0) { yaz(o, n << 3); yaz(o, v); }
+        });
+        H.f.push(o);
+      });
+    });
+  }
+  const c = [];
+  kat.forEach(H => { const o = [120, 2]; kod(o, 1, H.adB); H.f.forEach(q => kod(o, 2, q)); H.k.forEach(q => kod(o, 3, q)); H.v.forEach(q => kod(o, 4, q)); yaz(o, 5 << 3); yaz(o, H.boy * 2); kod(c, 3, o); });
+  return new Uint8Array(c).buffer;
+}
+function uzakAyrinti(st) {
+  const L_ = st.layers, gor = hatYok() ? 'visible' : 'none', kop = JSON.parse(JSON.stringify(L_.filter(l => l.source === 'y')));
+  const ek = (l, o) => Object.assign(l, { id: 'u-' + l.id, source: 'u' }, o, { layout: Object.assign({}, l.layout, { visibility: gor }) });
+  st.sources.u = Object.assign({}, st.sources.y, { tiles: ['uzak://{z}/{x}/{y}'], minzoom: 10, maxzoom: UZAK - 1 });
+  const YER = /^(l-|su$|iskele$|pist|vapur$|ray|[ky]-(orta|ana|oto))/, kal = HGECE ? '#313A4B' : '#D3CCC0';
+  const zemin = kop.filter(l => YER.test(l.id)).map(l => {
+    if (/^k-orta/.test(l.id)) l.paint['line-color'] = kal;
+    return ek(l, { minzoom: Math.min(l.minzoom || 0, 10), maxzoom: UZAK });
+  });
+  L_.splice(L_.findIndex(l => l.type === 'symbol'), 0, ...zemin);
+  const bul = id => kop.find(l => l.id === id), semt = bul('semt'), yer = bul('yerler-ana');
+  st.sources.bolge = { type: 'geojson', data: { type: 'FeatureCollection', features: D.base.areas.filter(a => !D.base.wards.some(w => w.n === a.n)).map(a => ({ type: 'Feature', properties: { en: a.n }, geometry: { type: 'Point', coordinates: [a.ll[1], a.ll[0]] } })) } };
+  const bolge = ek(JSON.parse(JSON.stringify(semt)), { id: 'u-bolge', source: 'bolge', minzoom: 10, maxzoom: 12 }); delete bolge['source-layer']; delete bolge.filter;
+  const i = L_.findIndex(l => l.id === 'ilce');
+  L_.splice(i, 0, ek(yer, { minzoom: 11, maxzoom: 12, filter: ['all', ['match', ['get', 's'], ['park', 'muze', 'tapinak', 'torii', 'gezi'], true, false], ['<=', ['get', 'z'], 14]] }), ek(semt, { minzoom: 11, maxzoom: 12 }), bolge);
+}
+function uzakGor() {
+  const gl = OSM.layer && OSM.engine === 'gl' && OSM.layer.getMaplibreMap && OSM.layer.getMaplibreMap(); if (!gl || !gl.style || !gl.style._loaded) return;
+  const v = hatYok() ? 'visible' : 'none';
+  gl.getStyle().layers.forEach(l => { if (l.id.startsWith('u-') && gl.getLayoutProperty(l.id, 'visibility') !== v) gl.setLayoutProperty(l.id, 'visibility', v); });
+}
 function registerProtocols() {
   const bos = () => ({ data: new ArrayBuffer(0) });
   maplibregl.addProtocol('chunk', async p => ({ data: await kayit(p.url.slice(8)) || new ArrayBuffer(0) }));
+  maplibregl.addProtocol('uzak', async p => ({ data: await uzakKaro(...p.url.slice(7).split('/').map(Number)) }));
   maplibregl.addProtocol('glyphs', async p => {
     const m = p.url.match(/glyphs:\/\/([^/]+)\/(\d+-\d+)/); if (!m) return bos();
     const d = await kayit('f/' + decodeURIComponent(m[1]).split(',')[0].trim() + '/' + m[2]); return d ? { data: d } : bos();
@@ -2751,7 +2809,7 @@ function doluYaz() {
 }
 function doluKur(gl) {
   gl.on('styleimagemissing', e => { if (e.id === 'bos' && !gl.hasImage('bos')) gl.addImage('bos', { width: 10, height: 10, data: new Uint8Array(400) }); });
-  gl.on('load', doluGuncelle);
+  gl.on('load', () => { uzakGor(); doluGuncelle(); });
   if (OSM.gozcu) return;
   OSM.gozcu = new MutationObserver(doluGuncelle);
   ['pois', 'stlbl', 'exits', 'sel'].forEach(ad => OSM.gozcu.observe(map.getPane(ad), { childList: true, subtree: true }));
@@ -2882,7 +2940,7 @@ try { RAY = localStorage.getItem('tokyoMap.ray') !== '0'; JSON.parse(localStorag
 const metroMu = l => l.g === 'metro' || l.g === 'toei';
 function lineVisible(l) { return RAY && !HATG.has(l.id); }
 function rayUi() { const b = $('#btnRay'), on = D.lines.some(lineVisible); b.classList.toggle('kapali', !on); b.setAttribute('aria-pressed', on); }
-function raySon() { try { localStorage.setItem('tokyoMap.ray', RAY ? '1' : '0'); localStorage.setItem('tokyoMap.hatGizli', JSON.stringify([...HATG])); } catch (e) { /* depolama yok */ } rayUi(); restyle(); }
+function raySon() { try { localStorage.setItem('tokyoMap.ray', RAY ? '1' : '0'); localStorage.setItem('tokyoMap.hatGizli', JSON.stringify([...HATG])); } catch (e) { /* depolama yok */ } rayUi(); restyle(); uzakGor(); }
 function rayDegis() { if (D.lines.some(lineVisible)) RAY = false; else { RAY = true; if (D.lines.every(l => HATG.has(l.id))) HATG.clear(); } raySon(); }
 function hatDegis(L_) {      // verilen hatları aç ya da kapat; bütün hatlar kapalıyken dokunulursa yalnız onlar açılır
   if (!RAY) { RAY = true; HATG.clear(); D.lines.forEach(l => { if (!L_.includes(l)) HATG.add(l.id); }); }
@@ -6016,9 +6074,9 @@ cvSahne.addEventListener('pointerup', e => {
 const ksVar = () => !!window.konusmaMotoru;
 (() => {
 const L = {      // her kartın yazıları kendi dilinde
-  tr: { ad: 'Türkçe', oz: '', mic: 'Konuş', on: 'Dinliyorum, bitince dokun', ph: 'Yaz ve çevir', go: 'Çevir', play: 'Dinle', empty: 'Mikrofona dokun ve konuş' },
-  en: { ad: 'İngilizce', oz: 'English', mic: 'Speak', on: 'Listening, tap when done', ph: 'Type to translate', go: 'Translate', play: 'Listen', empty: 'Tap the microphone and speak' },
-  ja: { ad: 'Japonca', oz: '日本語', mic: '話す', on: '聞いています。終わったらタップ', ph: '入力して翻訳', go: '翻訳', play: '聞く', empty: 'マイクをタップして話してください' } };
+  tr: { ad: 'Türkçe', oz: '', mic: 'Konuş', on: 'Dinliyorum, bitince dokun', ph: 'Yaz ve çevir', go: 'Çevir', play: 'Dinle', empty: 'Mikrofona dokun ve konuş', ac: 'Mikrofon açılıyor…', din: 'Dinliyorum…' },
+  en: { ad: 'İngilizce', oz: 'English', mic: 'Speak', on: 'Listening, tap when done', ph: 'Type to translate', go: 'Translate', play: 'Listen', empty: 'Tap the microphone and speak', ac: 'Opening the microphone…', din: 'Listening…' },
+  ja: { ad: 'Japonca', oz: '日本語', mic: '話す', on: '聞いています。終わったらタップ', ph: '入力して翻訳', go: '翻訳', play: '聞く', empty: 'マイクをタップして話してください', ac: 'マイクを準備しています…', din: '聞いています…' } };
 const HATA = { izin: 'Mikrofon izni yok. Telefonun ayarlarından izin ver', dil: 'Dil dosyası henüz inmedi. İnternete bağlanıp yeniden dene', internet: 'Bu adım için internet gerekiyor', yok: 'Telefon bu dili desteklemiyor' };
 const BASILI = 350, SESSIZ = 1500, BOS = 8000;      // ms: basılı tutma eşiği, söz bitti sayılan sessizlik, hiç konuşulmazsa kapanma
 const M = () => window.konusmaMotoru, KY = 'tokyoMap.konusma', other = s => s === 'me' ? 'you' : 'me';
@@ -6028,7 +6086,7 @@ const sakla = () => { try { localStorage.setItem(KY, JSON.stringify(A)); } catch
 const yap = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const dug = (c, i, n) => { const b = yap('button', c); b.type = 'button'; b.innerHTML = ikon(i, n || 20); return b; }, ad = (e, x) => e.setAttribute('aria-label', x);
 const sade = x => x.toLocaleLowerCase('tr').replace(/[\s.,!?…。、！？]/g, '');
-let T = [], S = null, D = null, tamam = '', nobet = 0;      // T: geçmiş, S: ekrandaki söz, D: süren dinleme, tamam: tik gösterilen kart, nobet: sırayı geçersiz kılar
+let T = [], S = null, D = null, N = null, tamam = '', nobet = 0;      // T: geçmiş, S: ekrandaki söz, D: süren dinleme, N: karttaki uyarı { s, x }, tamam: tik gösterilen kart, nobet: sırayı geçersiz kılar
 
 const kn = yap('div'); kn.id = 'konusma'; kn.setAttribute('role', 'dialog'); kn.setAttribute('aria-label', 'Konuşma çevirisi');
 kn.innerHTML = `<div class="kn-top"><h2>Konuşma</h2><button class="kn-d" data-kn="flip" aria-label="Üst kartı karşıdakine döndür">${ikon('square-split-vertical', 22)}</button><button class="kn-d" data-kn="gec" aria-label="Geçmiş">${ikon('clock-counter-clockwise', 22)}</button>${closeBtn}</div>
@@ -6050,7 +6108,7 @@ for (const s of ['me', 'you']) {
   Object.keys(L).forEach(k => { const o = yap('option', '', L[k].ad); o.value = k; p.sel.append(o); });
   p.mic = dug('kn-mic', 'microphone', 30); p.mic.insertAdjacentHTML('beforeend', `<i class="kn-c"><b></b><b></b><b></b></i>${ikon('check', 30)}`);
   c.append(p.ses, p.cal, dl, p.mic); p.kok.append(p.log, p.form, c);
-  p.sel.onchange = () => { const eski = A[s]; A[s] = p.sel.value; if (A[s] === A[other(s)]) A[other(s)] = eski; vazgec(); sus(); S = null; sakla(); hazirla(); ciz(); };
+  p.sel.onchange = () => { const eski = A[s]; A[s] = p.sel.value; if (A[s] === A[other(s)]) A[other(s)] = eski; vazgec(); sus(); S = N = null; sakla(); hazirla(); ciz(); };
   p.ses.onclick = () => { A['s' + s] = !A['s' + s]; if (!A['s' + s]) sus(); sakla(); ciz(); };
   p.cal.onclick = () => { vazgec(); sus(); if (S) oku(S.b, S.d); ciz(); };
   const kalk = () => { if (!p.t0) return; const uzun = Date.now() - p.t0 >= BASILI; p.t0 = 0; if (!D || D.s !== s || D.bitiyor) return; if (uzun) bitir(D); else { D.oto = true; bekle(D); } };
@@ -6059,7 +6117,7 @@ for (const s of ['me', 'you']) {
   p.mic.oncontextmenu = e => e.preventDefault();
   p.mic.onclick = e => { if (e.detail) return; if (D && D.s === s) dokunBitir(); else dinle(s, true); };      // klavye ve ekran okuyucu
   p.log.onclick = () => { p.form.hidden = !p.form.hidden; if (!p.form.hidden) p.ta.focus(); };      // yazarak çevirme: karta dokun
-  const yolla = () => { const x = p.ta.value.trim(); if (!x) return; p.ta.value = ''; p.ta.blur(); p.form.hidden = true; vazgec(); sus(); S = yeni(s); bitti(S, x, false); };
+  const yolla = () => { const x = p.ta.value.trim(); if (!x) return; p.ta.value = ''; p.ta.blur(); p.form.hidden = true; vazgec(); sus(); N = null; S = yeni(s); bitti(S, x, false); };
   p.form.onsubmit = e => { e.preventDefault(); yolla(); };
   p.ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); yolla(); } };
 }
@@ -6067,8 +6125,9 @@ function ciz() {
   for (const s of ['me', 'you']) {
     const p = P[s], l = A[s], u = L[l], on = !!D && D.s === s, own = S && S.s === s, x = S ? (own ? S.a : S.b) : '', cev = !!S && !own;
     p.kok.classList.toggle('cev', cev && !!x); p.kok.lang = l;
-    const k = [yap('p', x ? 'x' + (x.length > 110 ? ' uzun' : '') : 'x ipucu', x || (S ? (own ? '' : S.err ? '' : '…') : on ? '' : u.empty))];
+    const k = [yap('p', x ? 'x' + (x.length > 110 ? ' uzun' : '') : 'x ipucu', x || (S ? (own ? '' : S.err ? '' : '…') : on ? (D.acik ? u.din : u.ac) : N && N.s === s ? '' : u.empty))];
     if (cev && S.oku) k.push(yap('p', 'r', S.oku));
+    if (N && N.s === s) k.push(yap('p', 'e', N.x));
     if (S && S.err && s === 'me') { k.push(yap('p', 'e', HATA[S.err] || 'Çevrilemedi')); const b = yap('button', 'yeni', 'Yeniden dene'), t = S; b.onclick = e => { e.stopPropagation(); bitti(t, t.a, false); }; k.push(b); }
     p.log.replaceChildren(...k); p.log.scrollTop = p.log.scrollHeight;
     p.mic.dataset.d = on ? (D.bitiyor ? 'tamam' : 'dinle') : tamam === s ? 'tamam' : ''; ad(p.mic, on ? u.on : u.mic);
@@ -6107,22 +6166,24 @@ async function bitti(t, x, oto) {      // söz tamam: son çeviri, seslendirme, 
   if (S === t) ciz(); const benim = () => n === nobet && S === t && !D && kn.classList.contains('show') && !document.hidden;
   if (!t.son || !benim()) return;
   if (A['s' + other(t.s)]) await oku(t.b, t.d);
-  if (oto && benim() && q('.kn-gec').hidden) dinle(other(t.s), true);
+  if (oto && benim() && q('.kn-gec').hidden) dinle(other(t.s), true, true);
 }
 
 /* ---- dinleme ---- */
-function dinle(s, oto) {
-  if (D) vazgec(); sus(); if (tamam === s) tamam = '';
-  const d = D = { s, oto, x: '', t: null, bitiyor: false, kapali: false };
-  const hata = e => { if (d.kapali) return; kapat1(d); ciz(); toast(e && e.mesaj || HATA[e && e.code] || 'Mikrofon açılamadı'); P[s].form.hidden = false; };
-  d.soz = Promise.resolve().then(() => M().dinle({ dil: A[s], hata, ara: x => { x = String(x || ''); if (d.kapali || d.bitiyor || !x.trim() || x === d.x) return; d.x = x; if (!d.t) S = d.t = yeni(s); d.t.a = x; P[s].mic.classList.add('ses'); clearTimeout(d.zs); d.zs = setTimeout(() => P[s].mic.classList.remove('ses'), 700); ciz(); bekle(d); canli(d); } }));
-  d.soz.then(o => { if (d.kapali) o.iptal(); else bekle(d); }, hata); ciz();
+function dinle(s, oto, kendi) {
+  if (D) vazgec(); sus(); N = null; if (tamam === s) tamam = '';
+  const d = D = { s, oto, kendi: !!kendi, t0: Date.now(), acik: false, x: '', t: null, bitiyor: false, kapali: false };
+  const hata = e => { if (d.kapali) return; if (d.t && S === d.t) S = null; kapat1(d); uyar(s, e && e.mesaj || HATA[e && e.code] || 'Mikrofon açılamadı'); };
+  d.soz = Promise.resolve().then(() => M().dinle({ dil: A[s], hata, sustu: () => { if (D === d && d.oto && d.x) bitir(d); return d.bitiyor; }, ara: x => { x = String(x || ''); if (d.kapali || d.bitiyor || !x.trim() || x === d.x) return; d.x = x; if (!d.t) S = d.t = yeni(s); d.t.a = x; P[s].mic.classList.add('ses'); clearTimeout(d.zs); d.zs = setTimeout(() => P[s].mic.classList.remove('ses'), 700); ciz(); bekle(d); canli(d); } }));
+  d.soz.then(o => { if (d.kapali) return o.iptal(); d.acik = true; ciz(); bekle(d); }, hata); ciz();
 }
-function bekle(d) { clearTimeout(d.z); if (!d.oto || d.kapali || d.bitiyor) return; d.z = setTimeout(() => { if (D !== d) return; if (d.x) bitir(d); else { vazgec(); ciz(); } }, d.x ? SESSIZ : BOS); }
+function bekle(d) { clearTimeout(d.z); if (!d.oto || !d.acik || d.kapali || d.bitiyor) return; d.z = setTimeout(() => { if (D !== d) return; if (d.x) bitir(d); else duymadi(d); }, d.x ? M().sessiz || SESSIZ : BOS); }
+function uyar(s, x) { N = { s, x }; P[s].form.hidden = false; ciz(); }      // uyarı kartta kalır, yazma alanı açılır
+function duymadi(d) { vazgec(); if (d.kendi) ciz(); else uyar(d.s, M().duymadi || 'Ses duyulmadı. Yeniden dene ya da yaz'); }      // sıra kendiliğinden geçtiyse susmak hata değildir
 function kapat1(d) { d.kapali = true; clearTimeout(d.z); clearTimeout(d.zc); if (D === d) D = null; P[d.s].mic.classList.remove('ses'); }
 function bitir(d) {
   if (d.bitiyor || d.kapali) return; d.bitiyor = true; clearTimeout(d.z); ciz(); let is = false;
-  const son = x => { if (is || d.kapali) return; is = true; kapat1(d); x = String(x || d.x).trim(); if (!x) return ciz(); if (!d.t) S = d.t = yeni(d.s); tamam = d.s; setTimeout(() => { if (tamam === d.s) { tamam = ''; ciz(); } }, 900); bitti(d.t, x, d.oto); };
+  const son = x => { if (is || d.kapali) return; is = true; kapat1(d); x = String(x || d.x).trim(); if (!x) return Date.now() - d.t0 > 1500 ? duymadi(d) : ciz(); if (!d.t) S = d.t = yeni(d.s); tamam = d.s; setTimeout(() => { if (tamam === d.s) { tamam = ''; ciz(); } }, 900); bitti(d.t, x, d.oto); };
   d.soz.then(o => { setTimeout(() => { if (!is && !d.kapali) { try { o.iptal(); } catch (e) { } son(); } }, 2500); return Promise.resolve(o.bitir()).then(son, () => son()); }, () => { });
 }
 function dokunBitir() { if (D.x) bitir(D); else { vazgec(); ciz(); } }
