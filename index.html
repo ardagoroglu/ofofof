@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:52"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 17:01"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -5333,7 +5333,7 @@ $('#tabbar').addEventListener('click', e => {
 });
 
 /* ---- Araçlar: kutusuz piktogram panosu ---- */
-const ARAC = [['currency-jpy', 'Kur', 'fx'], ['camera', 'Kamera çevirisi', 'm_ceviri', () => cvVar()], ['taxi', 'Taksi', 'm_taksi'], ['first-aid-kit', 'Acil', 'm_acil'], ['gear-six', 'Ayarlar', 'm_ayar'], ['microphone', 'Konuşma çevirisi', 'm_konusma', () => ksVar()]];      // dördüncü: düğme yalnız bu doğruysa çıkar (çeviri motoru pakette)
+const ARAC = [['currency-jpy', 'Kur', 'fx'], ['camera', 'Kamera çevirisi', 'm_ceviri', () => WEBDE || cvVar()], ['taxi', 'Taksi', 'm_taksi'], ['first-aid-kit', 'Acil', 'm_acil'], ['gear-six', 'Ayarlar', 'm_ayar'], ['microphone', 'Konuşma çevirisi', 'm_konusma', () => WEBDE || ksVar()]];      // dördüncü: düğme yalnız bu doğruysa çıkar (çeviri motoru pakette; web'de ekranlar görünür, bkz. web.js)
 function panoHtml(list, cols) {
   return `<div class="pano" style="grid-template-columns:repeat(${cols},1fr)">${list.map(m => `<button class="pic" data-tg="${m[2]}">${ikon(m[0], 30)}${m[3] || ''}${esc(m[1])}</button>`).join('')}</div>`;
 }
@@ -6077,7 +6077,7 @@ const L = {      // her kartın yazıları kendi dilinde
   tr: { ad: 'Türkçe', oz: '', mic: 'Konuş', on: 'Dinliyorum, bitince dokun', ph: 'Yaz ve çevir', go: 'Çevir', play: 'Dinle', empty: 'Mikrofona dokun ve konuş', ac: 'Mikrofon açılıyor…', din: 'Dinliyorum…' },
   en: { ad: 'İngilizce', oz: 'English', mic: 'Speak', on: 'Listening, tap when done', ph: 'Type to translate', go: 'Translate', play: 'Listen', empty: 'Tap the microphone and speak', ac: 'Opening the microphone…', din: 'Listening…' },
   ja: { ad: 'Japonca', oz: '日本語', mic: '話す', on: '聞いています。終わったらタップ', ph: '入力して翻訳', go: '翻訳', play: '聞く', empty: 'マイクをタップして話してください', ac: 'マイクを準備しています…', din: '聞いています…' } };
-const HATA = { izin: 'Mikrofon izni yok. Telefonun ayarlarından izin ver', dil: 'Dil dosyası henüz inmedi. İnternete bağlanıp yeniden dene', internet: 'Bu adım için internet gerekiyor', yok: 'Telefon bu dili desteklemiyor' };
+const HATA = { izin: 'Mikrofon izni yok. Telefonun ayarlarından izin ver', dil: 'Dil dosyası henüz inmedi. İnternete bağlanıp yeniden dene', internet: 'Bu adım için internet gerekiyor', yok: 'Telefon bu dili desteklemiyor', uygulama: 'Çeviri yalnız telefona kurulan uygulamada çalışır' };
 const BASILI = 350, SESSIZ = 1500, BOS = 8000;      // ms: basılı tutma eşiği, söz bitti sayılan sessizlik, hiç konuşulmazsa kapanma
 const M = () => window.konusmaMotoru, KY = 'tokyoMap.konusma', other = s => s === 'me' ? 'you' : 'me';
 const A = { me: 'tr', you: 'ja', flip: false, sme: true, syou: true };      // sme, syou: o kartın dili sesli okunsun mu
@@ -6200,6 +6200,18 @@ kn.addEventListener('click', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && kn.classList.contains('show')) { vazgec(); sus(); ciz(); } });
 })();
+
+
+/* ================= çeviri ekranları web sürümünde =================
+   konusma.js'ten sonra, aynı kapsamda. Motorlar telefondaki pakettedir; web'de düğmeler ve ekranlar görünür, çeviri istenince kartta bunu söyler.
+   Pakette hiçbir şey değişmez: orada düğme yalnız motor varsa çıkar ve sahte motor kurulmaz. */
+const WEBDE = !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if (WEBDE) {
+  const yok = async () => { throw { code: 'uygulama', mesaj: 'Çeviri yalnız telefona kurulan uygulamada çalışır' }; };
+  const kur = (ad, motor) => { const ac = TGO[ad[0]]; TGO[ad[0]] = (...a) => { if (!window[ad[1]]) window[ad[1]] = motor; return ac(...a); }; };
+  kur(['m_ceviri', 'japoncaMotoru'], yok);
+  kur(['m_konusma', 'konusmaMotoru'], { dinle: yok, cevir: yok, oku: async () => { }, sus() { } });
+}
 
 window.TokyoMap = { map, OSM, restyle, zlive: ZLIVE, routeTo: d => routeTo(d), setOrigin: o => setOrigin(o), planItems: () => planItems(),
   tg: { doc: () => DOC, local: () => LOCAL, people: () => PEOPLE, sync: () => syncNow(), point: ll => openPoint(ll), invite: () => inviteLink(), ls: k => listShared(k), cfg: () => SCFG, sy: () => SYNC } };
