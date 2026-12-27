@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:50"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:52"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -6173,7 +6173,7 @@ async function bitti(t, x, oto) {      // söz tamam: son çeviri, seslendirme, 
 function dinle(s, oto, kendi) {
   if (D) vazgec(); sus(); N = null; if (tamam === s) tamam = '';
   const d = D = { s, oto, kendi: !!kendi, t0: Date.now(), acik: false, x: '', t: null, bitiyor: false, kapali: false };
-  const hata = e => { if (d.kapali) return; if (d.t && S === d.t) S = null; kapat1(d); uyar(s, e && e.mesaj || HATA[e && e.code] || 'Mikrofon açılamadı'); };
+  const hata = e => { if (d.kapali) return; if (d.t && S === d.t) S = null; kapat1(d); uyar(s, e && (e.code === 'izin' || e.code === 'internet' ? HATA[e.code] : e.mesaj || HATA[e.code]) || 'Mikrofon açılamadı'); };
   d.soz = Promise.resolve().then(() => M().dinle({ dil: A[s], hata, sustu: () => { if (D === d && d.oto && d.x) bitir(d); return d.bitiyor; }, ara: x => { x = String(x || ''); if (d.kapali || d.bitiyor || !x.trim() || x === d.x) return; d.x = x; if (!d.t) S = d.t = yeni(s); d.t.a = x; P[s].mic.classList.add('ses'); clearTimeout(d.zs); d.zs = setTimeout(() => P[s].mic.classList.remove('ses'), 700); ciz(); bekle(d); canli(d); } }));
   d.soz.then(o => { if (d.kapali) return o.iptal(); d.acik = true; ciz(); bekle(d); }, hata); ciz();
 }
