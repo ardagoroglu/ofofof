@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 17:01"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 17:07"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -1222,7 +1222,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,label:focus-within{outl
 /* ---- menü: kutusuz piktogram panosu ---- */
 .hap{margin-left:auto;flex:none;height:40px;padding:0 12px 0 10px;border:0;border-radius:12px;background:var(--zemin);color:var(--murekkep);font-size:14px;font-weight:700;font-family:inherit;display:flex;align-items:center;gap:6px;cursor:pointer}
 .pano{display:grid;grid-template-columns:repeat(3,1fr);margin:0 -8px}
-.pic{height:86px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:700;color:var(--murekkep);border-radius:16px;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pic{height:86px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:15px 0 0;gap:7px;font-size:13px;font-weight:700;color:var(--murekkep);border-radius:16px;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pic:active{background:var(--zemin)}
 .pic .say{position:absolute;top:10px;left:calc(50% + 8px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--dolgu);color:var(--dolgu-yazi);font-size:12px;font-weight:800;display:grid;place-items:center;box-shadow:0 0 0 2px var(--kagit)}
 .pic .yeni{position:absolute;top:14px;left:calc(50% + 9px);width:10px;height:10px;border-radius:50%;background:var(--sil);box-shadow:0 0 0 2px var(--kagit)}
@@ -5333,7 +5333,7 @@ $('#tabbar').addEventListener('click', e => {
 });
 
 /* ---- Araçlar: kutusuz piktogram panosu ---- */
-const ARAC = [['currency-jpy', 'Kur', 'fx'], ['camera', 'Kamera çevirisi', 'm_ceviri', () => WEBDE || cvVar()], ['taxi', 'Taksi', 'm_taksi'], ['first-aid-kit', 'Acil', 'm_acil'], ['gear-six', 'Ayarlar', 'm_ayar'], ['microphone', 'Konuşma çevirisi', 'm_konusma', () => WEBDE || ksVar()]];      // dördüncü: düğme yalnız bu doğruysa çıkar (çeviri motoru pakette; web'de ekranlar görünür, bkz. web.js)
+const ARAC = [['currency-jpy', 'Kur', 'fx'], ['first-aid-kit', 'Acil', 'm_acil'], ['taxi', 'Taksi', 'm_taksi'], ['camera', 'Kamera çevirisi', 'm_ceviri', () => WEBDE || cvVar()], ['microphone', 'Konuşma çevirisi', 'm_konusma', () => WEBDE || ksVar()], ['gear-six', 'Ayarlar', 'm_ayar']];      // dördüncü: düğme yalnız bu doğruysa çıkar (çeviri motoru pakette; web'de ekranlar görünür, bkz. web.js)
 function panoHtml(list, cols) {
   return `<div class="pano" style="grid-template-columns:repeat(${cols},1fr)">${list.map(m => `<button class="pic" data-tg="${m[2]}">${ikon(m[0], 30)}${m[3] || ''}${esc(m[1])}</button>`).join('')}</div>`;
 }
