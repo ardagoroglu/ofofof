@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:04"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:14"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -1737,9 +1737,8 @@ html.hgece .leaflet-osm-pane canvas:not(.maplibregl-canvas){filter:invert(.9) hu
 #ceviri canvas{display:block;width:100%;height:auto}
 #ceviri .cv-sahne.sec{touch-action:none}
 #ceviri .cv-kutu{position:absolute;border:3px solid var(--tabela);box-shadow:0 0 0 9999px rgba(0,0,0,.6)}
-#ceviri .cv-et{position:absolute;border:0;border-radius:2px;padding:0;margin:0;font-weight:700;line-height:1.12;text-align:left;display:flex;align-items:center;justify-content:flex-start;letter-spacing:0}
-#ceviri .cv-et span{flex:0 1 auto;overflow-wrap:break-word}
-#ceviri .cv-et.no{transform:translate(-50%,-50%);width:28px;height:28px;padding:0;border-radius:50%;justify-content:center;font-size:14px;font-weight:800;background:var(--vurgu);color:#fff}
+#ceviri .cv-et{position:absolute;border:0;border-radius:1px;padding:0 2px;margin:0;background:#fff;color:#111;font-weight:600;line-height:1.14;letter-spacing:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;white-space:nowrap}
+#ceviri .cv-et.no{align-items:center;transform:translate(-50%,-50%);width:28px;height:28px;padding:0;border-radius:50%;justify-content:center;font-size:14px;font-weight:800;background:var(--vurgu);color:#fff}
 #ceviri .cv-et.on{background:var(--tabela)!important;color:#16223A!important}
 #ceviri .cv-dug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #ceviri .cv-dug button{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--zemin);color:var(--murekkep);font-size:14px;font-weight:700}
@@ -5526,8 +5525,8 @@ if (IOS_SA) setTimeout(healViewport, 900);      // açılışta da kısa geldiys
 
 /* ================= kamerayla çeviri: fotoğraftaki Japoncayı Türkçeye çevirir =================
    ui2.js'ten sonra, aynı kapsamda. Metin tanıma ve çeviri telefonun kendi araçlarıyla yapılır; onu paketteki köprü sağlar:
-     window.japoncaMotoru = async (jpegBlob, { signal }) => ({ satirlar: [{ ja, tr, x, y, w, h, dikey, not }] })
-   x, y, w, h resme göre 0-1 arası. Hata: { code: 'dil' } dil dosyası inmedi, { code: 'internet' } bağlantı yok, başka her şey genel hata.
+     window.japoncaMotoru = async (jpegBlob, { signal }) => ({ satirlar: [{ ja, tr, bolge, x, y, w, h, dikey, not }] })
+   bolge: [{ cx, cy, boy, en, aci, dik }], her sütun ya da satır için bir tane, hepsi resim GENİŞLİĞİNE bölünmüş (oturt.js). Yoksa x, y, w, h: resme göre 0-1 arası. Hata: { code: 'dil' } dil dosyası inmedi, { code: 'internet' } bağlantı yok, başka her şey genel hata.
    Motor yoksa (web sürümü) Araçlar'da düğme çıkmaz. */
 const cvVar = () => typeof window.japoncaMotoru === 'function';
 /* Tabelada yazan adlar. D.taxi'deki Japonca adlar ayrıca kullanılır. */
@@ -5556,87 +5555,66 @@ function cvYerler(satirlar) {      // okunan Japonca adlardan listedeki yerler, 
   return [...new Set(out)].filter(id => POI[id]).slice(0, 3);
 }
 /* Çeviriyi özgün yazının üstüne oturtma (taslak ve uygulama ortak).
-   cvYerlestir: kutuları fotoğraftaki yazıya hizalar; her satıra o: {cx, cy, w, h (0-1, w ve h resim genişliğine ve yüksekliğine göre), aci, dik, zemin, yazi} ekler.
-   cvSigdir: bir etiketi kendi kutusuna sığdırır. */
-function cvYerlestir(tuval, satirlar) {
-  const o = Math.min(1, 1000 / Math.max(tuval.width, tuval.height)), W = Math.max(1, Math.round(tuval.width * o)), H = Math.max(1, Math.round(tuval.height * o));
-  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(tuval, 0, 0, W, H);
-  const px = g.getImageData(0, 0, W, H).data, orta = a => a.sort((x, y) => x - y)[a.length >> 1];
-  const son1 = satirlar.map(s => {
-    if (!(s.w > 0 && s.h > 0)) return { ...s, o: null };
-    const bw = s.w * W, bh = s.h * H, dik = s.dikey === true || (s.dikey == null && bh > bw * 1.6), mx = (s.x + s.w / 2) * W, my = (s.y + s.h / 2) * H;
-    const pay = Math.max(8, Math.min(W, H) * .07), x0 = Math.max(0, Math.floor(s.x * W - pay)), x1 = Math.min(W, Math.ceil((s.x + s.w) * W + pay)), y0 = Math.max(0, Math.floor(s.y * H - pay)), y1 = Math.min(H, Math.ceil((s.y + s.h) * H + pay));
-    /* zemin: kutunun kenar şeridindeki en yaygın renk (ortası iri harfle dolu olabilir) */
-    const say = new Map(), adim = Math.max(1, Math.round(Math.sqrt(bw * bh / 6000)));
-    for (let y = Math.max(0, Math.floor(s.y * H)); y < Math.min(H, (s.y + s.h) * H); y += adim) for (let x = Math.max(0, Math.floor(s.x * W)); x < Math.min(W, (s.x + s.w) * W); x += adim) {
-      if (Math.abs(x - mx) < bw * .42 && Math.abs(y - my) < bh * .42) continue;
-      const i = (y * W + x) * 4, k = (px[i] >> 5) << 6 | (px[i + 1] >> 5) << 3 | px[i + 2] >> 5; if (!say.has(k)) say.set(k, []); say.get(k).push(i);
-    }
-    const en = [...say.values()].sort((a, b) => b.length - a.length)[0] || [0], z = [0, 1, 2].map(k => orta(en.map(i => px[i + k])));
-    const fark = i => Math.abs(px[i] - z[0]) + Math.abs(px[i + 1] - z[1]) + Math.abs(px[i + 2] - z[2]);
-    const parlak = (z[0] * 299 + z[1] * 587 + z[2] * 114) / 1000, renk = { zemin: `rgb(${z})`, yazi: parlak > 140 ? '#14181F' : '#FFFFFF' };
-    const son = (cx, cy, w, h, aci) => ({ ...s, o: { cx: cx / W, cy: cy / H, w: w / W, h: h / H, aci, dik, ...renk } }), ham = () => son(mx, my, bw, bh, 0);
-    /* mürekkep noktaları, kutunun ortasına göre */
-    let enf = 0; for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) enf = Math.max(enf, fark((y * W + x) * 4));
-    const esik = Math.max(90, enf * .45), nk = []; let ic = 0, icN = 0;
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const m = fark((y * W + x) * 4) > esik, k = Math.abs(x - mx) <= bw / 2 && Math.abs(y - my) <= bh / 2; if (k) { icN++; if (m) ic++; } if (m) nk.push(x - mx, y - my, k ? 1 : 0); }
-    if (ic < 20 || ic / icN > .5) return ham();
-    /* eğim: satırların en net ayrıldığı açı */
-    const uz = Math.max(bw, bh), kal = Math.min(bw, bh); let aci = 0;
-    if (uz > kal * 1.5 || (dik ? bw : bh) > 24) {
-      let eniyi = -1;
-      for (let a = -10; a <= 10; a += .5) {
-        const r = a * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), hs = new Map(); let t = 0;
-        for (let i = 0; i < nk.length; i += 3) if (nk[i + 2]) { const v = Math.round(dik ? nk[i] * cs + nk[i + 1] * sn : -nk[i] * sn + nk[i + 1] * cs); hs.set(v, (hs.get(v) || 0) + 1); }
-        hs.forEach(n => t += n * n); t *= 1 - Math.abs(a) * .004; if (t > eniyi) { eniyi = t; aci = a; }
+   Satırın bolge dizisi (yazibul.js biçiminde, hepsi resim GENİŞLİĞİNE bölünmüş) her sütunu ya da satırı ayrı verir; yoksa x, y, w, h kutusu kullanılır.
+   Zemin hep beyaz; metin sütunlara sırayla bölünür ve her parça kendi sütununun eğimiyle yazılır. */
+function cvBolge(s, oran) {      // oran: resim yüksekliği / genişliği
+  if (s.bolge && s.bolge.length) return s.bolge;
+  if (!(s.w > 0 && s.h > 0)) return [];
+  const h = s.h * oran, dik = s.dikey === true || (s.dikey == null && h > s.w * 1.6);
+  return [{ cx: s.x + s.w / 2, cy: (s.y + s.h / 2) * oran, boy: dik ? h : s.w, en: dik ? s.w : h, aci: dik ? 90 : 0, dik }];
+}
+function cvSirala(satirlar) { const sag = s => s.bolge && s.bolge.length ? s.bolge[0].cx : s.x + s.w; return satirlar.length && satirlar.every(s => s.dikey === true && sag(s) >= 0) ? [...satirlar].sort((a, b) => sag(b) - sag(a)) : satirlar; }      // dikey yazı sağdan sola okunur
+let cvOlcer = null;
+function cvOturt(metin, bolgeler, W, H, yazi) {      // -> [{x, y, boy, en, aci, f, satir: []}] sahne pikselinde
+  const g = cvOlcer = cvOlcer || document.createElement('canvas').getContext('2d'), EN = 8, EB = 13, LH = 1.14, PAY = 2;
+  const R = bolgeler.map(b => ({ x: b.cx * W, y: b.cy * W, boy: b.boy * W + 2, en: b.en * W + 1, aci: b.aci })), soz = String(metin).trim().split(/\s+/);
+  const diz = (f, son) => {
+    g.font = `600 ${f}px ${yazi}`; const bos = g.measureText(' ').width, S = R.map(() => []); let i = 0;
+    for (let r = 0; r < R.length && i < soz.length; r++) {
+      const kac = Math.max(1, Math.floor((R[r].en + 1) / (f * LH)));
+      for (let k = 0; k < kac && i < soz.length; k++) {
+        let t = '', w = 0; const sonuncu = son && r === R.length - 1 && k === kac - 1;
+        while (i < soz.length) { const e = g.measureText(soz[i]).width, y = t ? w + bos + e : e; if (y > R[r].boy - PAY * 2 && !sonuncu) break; t = t ? t + ' ' + soz[i] : soz[i]; w = y; i++; }
+        if (t) S[r].push({ t, w });
       }
     }
-    const r = aci * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), U = [], V = [];
-    for (let i = 0; i < nk.length; i += 3) { U.push(nk[i] * cs + nk[i + 1] * sn); V.push(-nk[i] * sn + nk[i + 1] * cs); }
-    /* kenarları mürekkebe çek: boşsa daralt, yazı sürüyorsa (küçük aralıklarla) genişlet */
-    const cek = (A, B, a0, a1, b0, b1, bosluk) => {
-      const n0 = Math.floor(a0 - pay), n = Math.ceil(a1 + pay) - n0 + 1, d = new Uint16Array(n);
-      for (let i = 0; i < A.length; i++) if (B[i] >= b0 && B[i] <= b1) { const k = Math.round(A[i]) - n0; if (k >= 0 && k < n) d[k]++; }
-      let p = Math.round(a0) - n0, q = Math.round(a1) - n0; while (p < q && d[p] < 1) p++; while (q > p && d[q] < 1) q--;
-      if (q - p < 4) return [a0, a1];
-      for (let k = p, b = 0; k >= 0 && b <= bosluk; k--) if (d[k]) { p = k; b = 0; } else b++;
-      for (let k = q, b = 0; k < n && b <= bosluk; k++) if (d[k]) { q = k; b = 0; } else b++;
-      return [p + n0, q + n0];
-    };
-    const harf = Math.min(kal, 60);
-    let u = [-bw / 2, bw / 2], v = [-bh / 2, bh / 2];
-    if (dik) { u = cek(U, V, ...u, ...v, Math.max(1, harf * .06)); v = cek(V, U, ...v, ...u, harf * .45); }
-    else { v = cek(V, U, ...v, ...u, Math.max(1, harf * .06)); u = cek(U, V, ...u, ...v, harf * .45); }
-    const sinir = (k, a, b) => { const f = (k[1] - k[0]) - (b - a) * 1.2; if (f > 0) { const sol = Math.max(0, a - k[0]), sag = Math.max(0, k[1] - b), t = sol + sag || 1; k[0] += f * sol / t; k[1] -= f * sag / t; } };      // komşu satıra taşma
-    dik ? sinir(u, -bw / 2, bw / 2) : sinir(v, -bh / 2, bh / 2);
-    const w = u[1] - u[0] + 4, h = v[1] - v[0] + 4, cu = (u[0] + u[1]) / 2, cv = (v[0] + v[1]) / 2;
-    if (w < 6 || h < 6 || w * h < bw * bh * .2) return ham();
-    return son(mx + cu * cs - cv * sn, my + cu * sn + cv * cs, w, h, aci);
+    return i === soz.length ? S : null;
+  };
+  const cok = Math.max(EN, Math.min(EB, Math.max(...R.map(r => r.en)) * .72)); let f = cok, S = null;
+  for (; f >= EN - .01 && !(S = diz(f)); f -= .5);
+  if (!S) { f = EN; S = diz(f, true); }
+  const bosta = S.findIndex(x => !x.length);
+  if (bosta > 0 && f > EN) for (let k = 0; k < 8; k++) { const d = Math.min(...S.slice(0, bosta).map((x, i) => R[i].en)); if (f + .5 > Math.min(EB, d * .8)) break; const y = diz(f + .5); if (!y) break; f += .5; S = y; if (y.every(x => x.length)) break; }
+  return R.map((r, i) => {
+    const gen = Math.max(0, ...S[i].map(l => l.w)) + PAY * 2, boy = Math.max(r.boy, gen), en = Math.max(r.en, S[i].length * f * LH), a = r.aci * Math.PI / 180, uz = (boy - r.boy) / 2;
+    /* taşan parça yazı yönünde uzar; sahneden çıkıyorsa geri kaydır */
+    let x = r.x + Math.cos(a) * uz, y = r.y + Math.sin(a) * uz; const ex = Math.abs(Math.cos(a)) * boy / 2 + Math.abs(Math.sin(a)) * en / 2, ey = Math.abs(Math.sin(a)) * boy / 2 + Math.abs(Math.cos(a)) * en / 2;
+    if (uz > 0) { x = Math.max(ex, Math.min(W - ex, x)); y = Math.max(ey, Math.min(H - ey, y)); }
+    return { x, y, boy, en, aci: r.aci, f, satir: S[i].map(l => l.t) };
   });
-  /* yan yana satırlar birbirinin üstüne binmesin: ortak kısmı paylaştır */
-  const L = son1.filter(s => s.o).map(s => s.o);
-  L.forEach((a, i) => L.slice(i + 1).forEach(b => {
-    if (a.dik !== b.dik) return;
-    const r = (a.aci + b.aci) / 2 * Math.PI / 180, dx = (b.cx - a.cx) * W, dy = (b.cy - a.cy) * H, u = dx * Math.cos(r) + dy * Math.sin(r), v = -dx * Math.sin(r) + dy * Math.cos(r);
-    const [boy, en, k, M] = a.dik ? [v, u, 'w', W] : [u, v, 'h', H], bk = a.dik ? 'h' : 'w', bM = a.dik ? H : W;
-    if (Math.abs(boy) > (a[bk] + b[bk]) * bM / 2) return;
-    const top = a[k] + b[k], f = Math.min(top * M / 2 - Math.abs(en), top * M * .45); if (f <= 0) return;
-    const y = Math.sign(en) || 1;
-    [[a, -y], [b, y]].forEach(([o, s]) => { const p = f * o[k] / top, kay = p / 2; o[k] -= p / M; o.cx += (a.dik ? Math.cos(r) : -Math.sin(r)) * s * kay / W; o.cy += (a.dik ? Math.sin(r) : Math.cos(r)) * s * kay / H; });
-  }));
-  return son1;
 }
-function cvSirala(satirlar) { return satirlar.length && satirlar.every(s => s.dikey === true && s.w > 0) ? [...satirlar].sort((a, b) => (b.x + b.w) - (a.x + a.w)) : satirlar; }      // dikey yazı sağdan sola okunur
-function cvSigdir(b, o, W, H) {      // b: içinde tek span olan etiket; W, H: sahnenin piksel ölçüsü
-  const EN = 8.5, t = b.firstChild; let w = Math.max(o.w * W, 11), h = Math.max(o.h * H, 11);
-  b.style.cssText = `left:${o.cx * 100}%;top:${o.cy * 100}%;background:${o.zemin};color:${o.yazi};writing-mode:${o.dik ? 'vertical-rl' : 'horizontal-tb'};transform:translate(-50%,-50%) rotate(${o.aci}deg)`;
-  const koy = f => { b.style.width = w + 'px'; b.style.height = h + 'px'; b.style.fontSize = f + 'px'; return t.offsetWidth <= w + .5 && t.offsetHeight <= h + .5; };
-  let az = EN, cok = Math.min(20, (o.dik ? w : h) * .86);
-  if (cok <= az || !koy(az)) {      // en küçük okunur boyda sığmıyor: önce yazı yönünde, sonra öbür yönde büyüt
-    for (let i = 0; i < 40 && !koy(EN); i++) { if (o.dik ? h < H * .9 && i < 10 : w < W * .9 && i < 10) o.dik ? h *= 1.12 : w *= 1.12; else o.dik ? w *= 1.12 : h *= 1.12; }
-    const x = Math.max(w / 2, Math.min(W - w / 2, o.cx * W)), y = Math.max(h / 2, Math.min(H - h / 2, o.cy * H)); b.style.left = x + 'px'; b.style.top = y + 'px'; return;
-  }
-  for (let i = 0; i < 7; i++) { const m = (az + cok) / 2; koy(m) ? az = m : cok = m; } koy(az);
+/* aynı satırın ya da sütunun iki kutuya bölünmüş parçalarını birleştirir */
+function cvBirlestir(bolgeler) {
+  const out = [];
+  bolgeler.forEach(b => {
+    const a = out[out.length - 1]; if (!a || a.dik !== b.dik) return out.push({ ...b });
+    const u = a.boy >= b.boy ? a : b, r = u.aci * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), dx = b.cx - a.cx, dy = b.cy - a.cy, d = dx * cs + dy * sn, v = -dx * sn + dy * cs, en = Math.max(a.en, b.en);
+    if (Math.abs(v) > Math.min(a.en, b.en) * .5 || Math.abs(d) - (a.boy + b.boy) / 2 > en * 1.5) return out.push({ ...b });
+    const u0 = Math.min(-a.boy / 2, d - b.boy / 2), u1 = Math.max(a.boy / 2, d + b.boy / 2), m = (u0 + u1) / 2;
+    out[out.length - 1] = { cx: a.cx + m * cs - v / 2 * sn, cy: a.cy + m * sn + v / 2 * cs, boy: u1 - u0, en: en + Math.abs(v) / 2, aci: u.aci, dik: a.dik };
+  });
+  return out;
+}
+/* tr içinde | varsa ve parça sayısı bölge sayısına eşitse her parça kendi bölgesine yazılır (yemek adı | fiyat) */
+const cvDuz = t => String(t).split('|').map(x => x.trim()).filter(Boolean).join(', ');
+function cvParca(metin, bolgeler, W, H, yazi) {
+  const p = String(metin).split('|').map(x => x.trim());
+  return p.length > 1 && p.length === bolgeler.length ? bolgeler.flatMap((b, i) => cvOturt(p[i], [b], W, H, yazi)) : cvOturt(cvDuz(metin), cvBirlestir(bolgeler), W, H, yazi);
+}
+function cvEtiket(p, sinif) {      // tek parça için düğme
+  const b = document.createElement('button'); b.className = sinif;
+  b.style.cssText = `left:${p.x}px;top:${p.y}px;width:${p.boy}px;height:${p.en}px;font-size:${p.f}px;transform:translate(-50%,-50%) rotate(${p.aci}deg)`;
+  p.satir.forEach(t => { b.appendChild(document.createElement('span')).textContent = t; }); return b;
 }
 
 const CV = { tam: null, bak: null, satir: [], mod: 'tr', ctl: null, sec: false, p0: null };
@@ -5658,14 +5636,15 @@ function cvCiz() {
   const ets = cvQ('.cv-ets'); ets.replaceChildren();
   ['tr', 'no', 'ja'].forEach(m => cvB(m).setAttribute('aria-pressed', CV.mod === m));
   if (CV.mod !== 'ja') CV.satir.forEach((s, i) => {
-    if (!s.o) return;
-    const b = document.createElement('button'); b.className = 'cv-et' + (CV.mod === 'no' ? ' no' : ''); b.dataset.i = i; ets.append(b);
-    if (CV.mod === 'no') { b.textContent = i + 1; b.style.left = s.o.cx * 100 + '%'; b.style.top = s.o.cy * 100 + '%'; b.setAttribute('aria-label', `${i + 1}: ${s.tr}`); }
-    else { b.appendChild(document.createElement('span')).textContent = s.tr; cvSigdir(b, s.o, cvSahne.clientWidth, cvSahne.clientHeight); }
+    const W = cvSahne.clientWidth, H = cvSahne.clientHeight, B = cvBolge(s, H / W); if (!B.length) return;
+    let E;
+    if (CV.mod === 'no') { const b = document.createElement('button'); b.className = 'cv-et no'; b.textContent = i + 1; b.style.left = B[0].cx * W + 'px'; b.style.top = B[0].cy * W + 'px'; b.setAttribute('aria-label', `${i + 1}: ${cvDuz(s.tr)}`); E = [b]; }
+    else E = cvParca(s.tr, B, W, H, getComputedStyle(cvEl).fontFamily).map(p => cvEtiket(p, 'cv-et'));
+    E.forEach(b => { b.dataset.i = i; ets.append(b); });
   });
 }
 function cvListe() {
-  cvQ('ol').innerHTML = CV.satir.map((s, i) => `<li data-i="${i}"><i>${i + 1}</i><div><b>${esc(s.tr)}</b><p lang="ja">${esc(s.ja)}</p>${s.not ? `<p>${esc(s.not)}</p>` : ''}</div></li>`).join('');
+  cvQ('ol').innerHTML = CV.satir.map((s, i) => `<li data-i="${i}"><i>${i + 1}</i><div><b>${esc(cvDuz(s.tr))}</b><p lang="ja">${esc(s.ja)}</p>${s.not ? `<p>${esc(s.not)}</p>` : ''}</div></li>`).join('');
   cvQ('.cv-yers').innerHTML = cvYerler(CV.satir).map(id => `<button class="cv-yer" data-yer="${esc(id)}">${ikon('map-pin')}<span><small>Listendeki olası yer</small><b>${esc(POI[id].n)}</b></span>${ikon('caret-right', 18)}</button>`).join('');
 }
 function cvIsaret(i, git) {
@@ -5691,7 +5670,7 @@ async function cvCevir() {
     const s = await Promise.race([window.japoncaMotoru(blob, { signal: ctl.signal }), new Promise((_, no) => ctl.signal.addEventListener('abort', () => no({ code: 'iptal' })))]);
     if (!benim()) return;
     CV.satir = (s && s.satirlar || []).filter(x => x && x.tr).map(x => ({ ...x, tr: String(x.tr), ja: String(x.ja || '') }));
-    CV.satir = cvYerlestir(CV.bak, cvSirala(CV.satir));
+    CV.satir = cvSirala(CV.satir);
     cvCiz(); cvListe(); cvDurum(CV.satir.length ? '' : 'Japonca yazı bulunamadı. Yaklaşıp yeniden çek ya da bölge seç.');
   } catch (e) {
     if (!benim()) return;
