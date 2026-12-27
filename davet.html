@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Yukimo daveti</title>
+<style>body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:24px;box-sizing:border-box;font:17px/1.4 -apple-system,system-ui,sans-serif;background:#fff;color:#1c1c1e}
+h1{font-size:24px;line-height:1.25;margin:0 0 12px;text-align:center}a{display:block;text-align:center;padding:15px;border-radius:14px;font-weight:600;text-decoration:none;background:#c8102e;color:#fff}a.i{background:none;color:inherit;font-weight:500}
+@media(prefers-color-scheme:dark){body{background:#121214;color:#f2f2f4}}</style></head>
+<body><h1 id="b">Yukimo daveti</h1><a id="u">Uygulamada aç</a><a class="i" id="t">Tarayıcıda devam et</a>
+<script>
+(function () {
+  var h = location.hash, m = h.match(/^#davet=([A-Za-z0-9+/=%_-]+)$/);
+  if (!m) { document.getElementById('b').textContent = 'Davet bağlantısı eksik'; document.getElementById('u').remove(); document.getElementById('t').remove(); return; }
+  try { var c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(decodeURIComponent(m[1])), function (x) { return x.charCodeAt(0); }))); if (c.by) document.getElementById('b').textContent = String(c.by).slice(0, 20) + ' seni partiye çağırıyor'; } catch (e) { /* ad okunamadı */ }
+  document.getElementById('u').href = 'ardagezi://parti' + h; document.getElementById('t').href = './' + h;
+})();
+</script></body></html>
