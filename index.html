@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 17:45"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 17:56"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -4860,6 +4860,17 @@ function dropPoi(p) {
   if (ORIGIN.kind === 'poi' && ORIGIN.id === p.id) setOrigin({ kind: 'auto' });
   if (STATE.sel && STATE.sel.id === p.id) closeSheet();
 }
+/* Arda ile Beril'e özel iki yer: ad Arda ya da Beril değilse haritada, aramada, listede, akışta ve çeviride yok (partide ve ortak listede de).
+   Yalnız gösterimi kapatır; kayıtlar silinmez, ad değişince geri gelir. */
+const GIZLI = ['w-minato', 'w-saragrande'].map(id => ({ p: POI[id], x: IDX.find(x => x.k === 'poi' && x.id === id) })).filter(g => g.p);
+function gizliKur() {
+  const gor = !SYNC_HOST || ['arda', 'beril'].includes(pk((SCFG && SCFG.name) || ''));
+  GIZLI.forEach(({ p, x }) => {
+    if (!!POI[p.id] === gor) return; const i = IDX.indexOf(x);
+    if (gor) { D.pois.push(p); POI[p.id] = p; mkPoiMarker(p); if (i < 0) IDX.push(x); } else { dropPoi(p); if (i >= 0) IDX.splice(i, 1); }
+    RC = {};
+  });
+}
 function applyPlaces() {
   const cur = {}, ok = e => e && !e.del && e.n && Array.isArray(e.ll) && isFinite(e.ll[0]) && isFinite(e.ll[1]);
   Object.entries(DOC.places).forEach(([id, e]) => { if (ok(e) && !POIBUILT.has(id)) cur[id] = [e, 0]; });
@@ -4904,7 +4915,7 @@ function userWalk(p) {       // street distances from an added place (or the mee
 /* ---- refresh after any change (own action or sync) ---- */
 const typingNow = () => !!(document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName));
 function docChanged(noRender, fromSync) {
-  planKur(); applyPlaces(); legacyFav(); rebuildWants(); applyMeet(); if (fromSync) meetNews();
+  planKur(); gizliKur(); applyPlaces(); legacyFav(); rebuildWants(); applyMeet(); if (fromSync) meetNews();
   renderChips(); refreshLabels(); hubBadge(fromSync);
   if (!noRender && !typingNow() && sheet.classList.contains('show') && CUR) rerenderKeep();
 }
