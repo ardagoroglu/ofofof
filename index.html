@@ -11,7 +11,7 @@
 <script>try{var d=document.documentElement,g=localStorage.getItem("tokyoMap.gece")==="1",m=localStorage.getItem("tokyoMap.hgece"),s=new Date().getHours();if(g){d.classList.add("gece");document.querySelector('meta[name="theme-color"]').content="#1A202B"}if(m==="gece"||(m==="oto"&&(s>=17||s<7))||(m!=="gunduz"&&m!=="oto"&&g))d.classList.add("hgece")}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:14"</script>
+<script>window.TM_PWA=true</script><script>window.TM_BUILD="27 Aralık 2026 16:27"</script>
 
 <title>Tokyo Haritası</title>
 <style>/* required styles */
@@ -1729,7 +1729,7 @@ html.hgece .leaflet-osm-pane canvas:not(.maplibregl-canvas){filter:invert(.9) hu
 #ceviri h2{margin:0;font-size:20px;font-weight:800}
 #ceviri .cv-ic{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 16px}
 #ceviri .cv-alt{display:flex;gap:8px;padding:10px 16px calc(var(--safe-bottom) + 12px);border-top:1px solid var(--cizgi)}
-#ceviri .cv-alt label{position:relative;flex:1;min-width:0;min-height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700;background:var(--zemin);cursor:pointer}
+#ceviri .cv-alt label,#ceviri .cv-alt button{border:0;color:inherit;font-family:inherit;position:relative;flex:1;min-width:0;min-height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700;background:var(--zemin);cursor:pointer}
 #ceviri .cv-alt .ana{flex:1.5;background:var(--vurgu);color:var(--vurgu-yazi);font-size:19px;font-weight:800}
 #ceviri .cv-alt input{position:absolute;opacity:0;width:1px;height:1px}
 #ceviri .cv-bos{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--tas);font-size:16px;line-height:1.5}
@@ -1758,6 +1758,17 @@ html.hgece .leaflet-osm-pane canvas:not(.maplibregl-canvas){filter:invert(.9) hu
 #ceviri li div{min-width:0;overflow-wrap:anywhere}
 #ceviri li b{display:block;font-size:17px;font-weight:800;line-height:1.3}
 #ceviri li p{margin:2px 0 0;font-size:15px}
+
+#ceviri .cv-gor,#ceviri .cv-cek,#ceviri.canli .cv-ic,#ceviri.canli .cv-duz,#ceviri .cv-alt .cv-yerli,#ceviri.yerli .cv-alt [data-cv=kamera]{display:none}
+#ceviri.canli .cv-cek,#ceviri.yerli .cv-alt .cv-yerli{display:flex}
+#ceviri.canli .cv-gor{display:block;position:relative;flex:1;min-height:0;overflow:hidden;background:#16223A}
+#ceviri .cv-gor video{display:block;width:100%;height:100%;object-fit:cover}
+#ceviri .cv-gor .kat{position:absolute;inset:0;transform-origin:0 0}
+#ceviri .cv-cdr{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:calc(100% - 32px);width:max-content;margin:0;padding:8px 14px;border-radius:12px;background:var(--kagit);color:var(--murekkep);font-size:16px;font-weight:700;text-align:center;pointer-events:none}
+#ceviri .cv-cdr:empty{display:none}
+#ceviri .cv-cek{align-items:center;border-top:0}
+#ceviri .cv-alt .cv-obt{flex:none;width:72px;height:72px;margin:0 8px;border-radius:50%;background:var(--vurgu);border:5px solid var(--kagit);box-shadow:0 0 0 3px var(--murekkep)}
+#ceviri .cv-alt [aria-pressed=true]{background:var(--dolgu);color:var(--dolgu-yazi)}
 </style>
 </head>
 <body>
@@ -5617,20 +5628,223 @@ function cvEtiket(p, sinif) {      // tek parça için düğme
   p.satir.forEach(t => { b.appendChild(document.createElement('span')).textContent = t; }); return b;
 }
 
+/* Canlı kamera çevirisi (taslak ve uygulama ortak). oturt.js'ten sonra gelir.
+   Kamera sabit durunca o anki kare okunur; çeviri, telefon oynadıkça görüntü takibiyle yazının üstünde kalır.
+     const C = cvCanli(kutu, { bul, oku, durum, sinif, tikla });
+     kutu: içinde <video> ve .kat olan öğe (video object-fit: cover)
+     bul(tuval) -> [{cx, cy, boy, en, aci, dik}] tuval pikselinde; ucuz olmalı, sahne değişti mi diye ara ara çağrılır
+     oku(tuval, bolgeler, {signal, ara}) -> satırlar [{ja, tr, bolge | x, y, w, h}]; ara(satirlar) ara sonuç
+     durum(kod, hata): 'ara' | 'yok' | 'okunuyor' | 'tamam' | 'bos' | 'hata'
+   C.basla() kamerayı açar (izin yoksa hata atar), C.dur(), C.cek() -> { tuval, satirlar }, C.tekrar() */
+
+/* ---- görüntü takibi: küçük gri karede köşe noktaları, piramitli Lucas-Kanade, RANSAC ile afin dönüşüm ---- */
+function izPiramit(px, W, H) {
+  let g = new Float32Array(W * H); for (let i = 0; i < g.length; i++) g[i] = px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11;
+  const P = [{ g, W, H }];
+  for (let k = 0; k < 3; k++) { const a = P[k], w = a.W >> 1, h = a.H >> 1, d = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * 2 * a.W + x * 2; d[y * w + x] = (a.g[i] + a.g[i + 1] + a.g[i + a.W] + a.g[i + a.W + 1]) / 4; } P.push({ g: d, W: w, H: h }); }
+  return P;
+}
+function izKose(P, varOlan, icinde) {      // ızgara gözü başına en belirgin köşe
+  const { g, W, H } = P[0], G = 20, out = [];
+  for (let gy = 8; gy < H - 8; gy += G) for (let gx = 8; gx < W - 8; gx += G) {
+    if (varOlan.some(p => p[0] >= gx && p[0] < gx + G && p[1] >= gy && p[1] < gy + G)) continue;
+    let en = 60, ex = 0, ey = 0;
+    for (let y = gy; y < Math.min(H - 8, gy + G); y += 2) for (let x = gx; x < Math.min(W - 8, gx + G); x += 2) {
+      if (icinde && !icinde(x, y)) continue;
+      let a = 0, b = 0, c = 0;
+      for (let v = -2; v < 3; v++) for (let u = -2; u < 3; u++) { const i = (y + v) * W + x + u, dx = (g[i + 1] - g[i - 1]) / 2, dy = (g[i + W] - g[i - W]) / 2; a += dx * dx; b += dx * dy; c += dy * dy; }
+      const m = ((a + c) - Math.sqrt((a - c) * (a - c) + 4 * b * b)) / 50; if (m > en) { en = m; ex = x; ey = y; }
+    }
+    if (ex) out.push([ex, ey]);
+  }
+  return out;
+}
+function izLK(A, B, p, tah) {      // A'daki p noktası B'de nerede; bulunamazsa null
+  const R = 4, n = (2 * R + 1) ** 2, T = izLK.T || (izLK.T = new Float32Array(n)), X = izLK.X || (izLK.X = new Float32Array(n)), Y = izLK.Y || (izLK.Y = new Float32Array(n));
+  const son = A.length - 2; let ux = (tah[0] - p[0]) / 2 ** son, uy = (tah[1] - p[1]) / 2 ** son, fark = 0;
+  for (let L = son; L >= 0; L--) {
+    const a = A[L], b = B[L], px = p[0] / 2 ** L, py = p[1] / 2 ** L; if (L < son) { ux *= 2; uy *= 2; }
+    if (px < R + 2 || py < R + 2 || px > a.W - R - 3 || py > a.H - R - 3) { if (L) continue; return null; }
+    const ix = px | 0, iy = py | 0, fx = px - ix, fy = py - iy, w0 = (1 - fx) * (1 - fy), w1 = fx * (1 - fy), w2 = (1 - fx) * fy, w3 = fx * fy, al = i => a.g[i] * w0 + a.g[i + 1] * w1 + a.g[i + a.W] * w2 + a.g[i + a.W + 1] * w3;
+    let gxx = 0, gxy = 0, gyy = 0, mT = 0, mX = 0, mY = 0, k = 0;
+    for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++, k++) { const i = (iy + v) * a.W + ix + u; T[k] = al(i); X[k] = (al(i + 1) - al(i - 1)) / 2; Y[k] = (al(i + a.W) - al(i - a.W)) / 2; mT += T[k]; mX += X[k]; mY += Y[k]; }
+    mT /= n; mX /= n; mY /= n; for (k = 0; k < n; k++) { T[k] -= mT; X[k] -= mX; Y[k] -= mY; gxx += X[k] * X[k]; gxy += X[k] * Y[k]; gyy += Y[k] * Y[k]; }
+    const det = gxx * gyy - gxy * gxy; if (det < n * n * .5) { if (L) continue; return null; }
+    for (let it = 0; it < 10; it++) {
+      const qx = px + ux, qy = py + uy; if (!(qx > R + 1 && qy > R + 1 && qx < b.W - R - 2 && qy < b.H - R - 2)) { if (L) break; return null; }
+      const jx = qx | 0, jy = qy | 0, hx = qx - jx, hy = qy - jy, v0 = (1 - hx) * (1 - hy), v1 = hx * (1 - hy), v2 = (1 - hx) * hy, v3 = hx * hy;
+      let sx = 0, sy = 0; fark = 0; let m = 0; k = 0; const D = izLK.D || (izLK.D = new Float32Array(n));
+      for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++, k++) { const i = (jy + v) * b.W + jx + u; m += D[k] = b.g[i] * v0 + b.g[i + 1] * v1 + b.g[i + b.W] * v2 + b.g[i + b.W + 1] * v3; }
+      m /= n; for (k = 0; k < n; k++) { const d = T[k] - (D[k] - m); fark += Math.abs(d); sx += d * X[k]; sy += d * Y[k]; }
+      const dx = (gyy * sx - gxy * sy) / det, dy = (gxx * sy - gxy * sx) / det; ux += dx; uy += dy; if (dx * dx + dy * dy < .0004) break;
+    }
+  }
+  return fark / n > 22 ? null : [p[0] + ux, p[1] + uy];
+}
+const izUygula = (M, x, y) => [M[0] * x + M[2] * y + M[4], M[1] * x + M[3] * y + M[5]];      // CSS matrix sırası: a b c d e f
+const izTers = M => { const d = M[0] * M[3] - M[1] * M[2], a = M[3] / d, b = -M[1] / d, c = -M[2] / d, e = M[0] / d; return [a, b, c, e, -(a * M[4] + c * M[5]), -(b * M[4] + e * M[5])]; };
+function izAfin(C) {      // C: [[x0, y0, x, y]] en küçük kareler
+  const n = C.length; let mx = 0, my = 0; C.forEach(c => { mx += c[0] / n; my += c[1] / n; });
+  let xx = 0, xy = 0, yy = 0, xu = 0, yu = 0, xv = 0, yv = 0, u = 0, v = 0; C.forEach(c => { const x = c[0] - mx, y = c[1] - my; xx += x * x; xy += x * y; yy += y * y; xu += x * c[2]; yu += y * c[2]; xv += x * c[3]; yv += y * c[3]; u += c[2] / n; v += c[3] / n; });
+  const d = xx * yy - xy * xy; if (d < 1e-3 * n * n) return null;
+  const a = (yy * xu - xy * yu) / d, c = (xx * yu - xy * xu) / d, b = (yy * xv - xy * yv) / d, e = (xx * yv - xy * xv) / d; return [a, b, c, e, u - a * mx - c * my, v - b * mx - e * my];
+}
+function izBenzer(p, q) {      // iki eşlemeden benzerlik dönüşümü
+  const x = q[0] - p[0], y = q[1] - p[1], d = x * x + y * y; if (d < 400) return null; const u = q[2] - p[2], v = q[3] - p[3], a = (u * x + v * y) / d, b = (v * x - u * y) / d; return [a, b, -b, a, p[2] - a * p[0] + b * p[1], p[3] - b * p[0] - a * p[1]];
+}
+function izEsle(C) {      // aykırı noktaları atar -> { M, ic } ya da null
+  const say = (M, esik) => C.filter(c => { const [x, y] = izUygula(M, c[0], c[1]); return (x - c[2]) ** 2 + (y - c[3]) ** 2 < esik * esik; }); let en = [];
+  if (C.length < 8) return null;
+  for (let i = 0; i < 60; i++) { const M = izBenzer(C[Math.random() * C.length | 0], C[Math.random() * C.length | 0]); if (!M) continue; const s = say(M, 4); if (s.length > en.length) en = s; }
+  if (en.length < 8) return null; let M = izAfin(en); if (!M) return null; en = say(M, 2.2); if (en.length < 8) return null; M = izAfin(en); return M && { M, ic: en };
+}
+
+function cvCanli(kutu, { bul, oku, durum, sinif, tikla }) {
+  const video = kutu.querySelector('video'), kat = kutu.querySelector('.kat'), IZ = 320, BIR = [1, 0, 0, 1, 0, 0];
+  const kc = document.createElement('canvas'), kg = kc.getContext('2d', { willReadFrequently: true });
+  let akis = null, acik = false, K = null, eski = [], onceki = null, sabit = 0, mesgul = 0, sonIstek = 0, sonBak = 0, aralik = 2500, durdu = false, tur = 0, gizli = false;
+  const kesit = () => { const w = video.videoWidth, h = video.videoHeight, o = kutu.clientWidth / kutu.clientHeight, sw = Math.min(w, h * o), sh = sw / o; return [(w - sw) / 2, (h - sh) / 2, sw, sh]; };
+  const kare = enb => { const [x, y, w, h] = kesit(), o = Math.min(1, enb / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * o); c.height = Math.round(h * o); c.getContext('2d').drawImage(video, x, y, w, h, 0, 0, c.width, c.height); return c; };
+  const kucuk = (k, dik) => { if (dik) kg.drawImage(k, ...dik, 0, 0, kc.width, kc.height); else kg.drawImage(k, 0, 0, kc.width, kc.height); return izPiramit(kg.getImageData(0, 0, kc.width, kc.height).data, kc.width, kc.height); };
+  const icte = (b, x, y, pay) => { const r = b.aci * Math.PI / 180, dx = x - b.cx, dy = y - b.cy; return Math.abs(dx * Math.cos(r) + dy * Math.sin(r)) < b.boy / 2 + pay && Math.abs(-dx * Math.sin(r) + dy * Math.cos(r)) < b.en / 2 + pay; };
+  const yaziMi = k => { const o = k.W / kc.width; return k.B && k.B.length ? (x, y) => k.B.some(b => icte(b, x * o, y * o, b.en * .5)) : null; };
+
+  function ciz() {
+    kat.replaceChildren(); if (!K || gizli) return; const W = kutu.clientWidth, H = kutu.clientHeight, yazi = getComputedStyle(kutu).fontFamily;
+    K.satir.forEach(s => { const B = cvBolge(s, H / W); if (B.length) cvParca(s.tr, B, W, H, yazi).forEach(p => { const e = cvEtiket(p, sinif); e.onclick = () => tikla && tikla(s); kat.append(e); }); });
+    yerlestir();
+  }
+  function yerlestir() { if (!K) return; const f = kutu.clientWidth / kc.width, M = K.M; kat.style.transform = `matrix(${M[0]},${M[1]},${M[2]},${M[3]},${M[4] * f},${M[5] * f})`; }
+  function birak() { if (!K) return; K = null; kat.replaceChildren(); durum('ara'); }
+  const tut = k => { eski = [k, ...eski.filter(x => x !== k)].slice(0, 4); };
+
+  function izle(P) {      // önceki kareden bu kareye
+    const C = []; K.nk.forEach(n => { const q = izLK(K.P, P, n.p, n.p); if (q) C.push([n.o[0], n.o[1], q[0], q[1]]); });
+    const e = izEsle(C), olcek = e && Math.sqrt(Math.abs(e.M[0] * e.M[3] - e.M[1] * e.M[2]));
+    if (!e || e.ic.length < Math.max(8, K.nk.length * .3) || olcek < .3 || olcek > 4) return false;
+    K.M = e.M; K.P = P; K.nk = e.ic.map(c => ({ o: [c[0], c[1]], p: [c[2], c[3]] }));
+    if (K.nk.length < 45) { const T = izTers(K.M), y = yaziMi(K), ic = (x, z) => { const o = izUygula(T, x, z); return y ? y(o[0], o[1]) : true; }; izKose(P, K.nk.map(n => n.p), ic).slice(0, 60).forEach(p => K.nk.push({ o: izUygula(T, p[0], p[1]), p })); }
+    const [mx, my] = K.orta || [kc.width / 2, kc.height / 2], [x, y] = izUygula(K.M, mx, my); return x > -kc.width * .6 && x < kc.width * 1.6 && y > -kc.height * .6 && y < kc.height * 1.6;
+  }
+  function kaymaGider(P) {      // birikmiş kaymayı ilk kareye bakarak sıfırla
+    if (Math.abs(K.M[0] - 1) + Math.abs(K.M[1]) + Math.abs(K.M[2]) + Math.abs(K.M[3] - 1) > .3) return;
+    const C = []; K.kose.forEach(p => { const q = izLK(K.P0, P, p, izUygula(K.M, p[0], p[1])); if (q) C.push([p[0], p[1], q[0], q[1]]); });
+    const e = izEsle(C); if (e && e.ic.length > Math.max(14, K.kose.length * .5)) { K.M = e.M; K.nk = e.ic.map(c => ({ o: [c[0], c[1]], p: [c[2], c[3]] })); }
+  }
+  function tani(P) {      // daha önce okunmuş bir kare mi: okumadan geri getir
+    for (const k of eski) {
+      const a = k.P0[3], b = P[3], W = a.W, H = a.H, dx = W * .45 | 0, dy = H * .45 | 0; let en = -1, bx = 0, by = 0;
+      for (let v = -dy; v <= dy; v++) for (let u = -dx; u <= dx; u++) {
+        let n = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
+        for (let y = Math.max(0, -v); y < Math.min(H, H - v); y += 2) for (let x = Math.max(0, -u); x < Math.min(W, W - u); x += 2) { const p = a.g[y * W + x], q = b.g[(y + v) * W + x + u]; n++; sa += p; sb += q; aa += p * p; bb += q * q; ab += p * q; }
+        const z = (ab - sa * sb / n) / Math.sqrt((aa - sa * sa / n) * (bb - sb * sb / n) + 1); if (z > en) { en = z; bx = u; by = v; }
+      }
+      if (en < .5) continue;
+      const C = []; k.kose.forEach(p => { const q = izLK(k.P0, P, p, [p[0] + bx * 8, p[1] + by * 8]); if (q) C.push([p[0], p[1], q[0], q[1]]); });
+      const e = izEsle(C); if (!e || e.ic.length < Math.max(14, k.kose.length * .4)) continue;
+      K = k; K.M = e.M; K.P = P; K.nk = e.ic.map(c => ({ o: [c[0], c[1]], p: [c[2], c[3]] })); tut(k); ciz(); durum(k.bitti ? (k.satir.length ? 'tamam' : 'bos') : 'okunuyor'); return true;
+    }
+    return false;
+  }
+  async function yeni(tuval, P, B) {
+    const benim = ++tur, k = { W: tuval.width, H: tuval.height, P0: P, P, M: [...BIR], B: B || null, satir: [], kose: izKose(P, []), bitti: false, ctl: new AbortController() };
+    k.nk = k.kose.map(p => ({ o: p, p })); eski.forEach(x => { if (!x.bitti) x.ctl.abort(); }); eski = eski.filter(x => x.bitti); K = k; ciz();
+    const canli = () => acik && benim === tur;
+    try {
+      if (!k.B) { mesgul++; try { k.B = await bul(tuval); } finally { mesgul = Math.max(0, mesgul - 1); } if (!canli()) return; }
+      if (!k.B.length) { if (K === k) { K = null; } durum('yok'); sonBak = performance.now(); return; }
+      const y = yaziMi(k), s = k.kose.filter(p => y(p[0], p[1])); if (s.length >= 25) { k.kose = s; if (K === k) { const T = k.nk.filter(n => y(n.o[0], n.o[1])); if (T.length >= 20) k.nk = T; } }
+      const o = kc.width / k.W; k.orta = [k.B.reduce((t, b) => t + b.cx, 0) / k.B.length * o, k.B.reduce((t, b) => t + b.cy, 0) / k.B.length * o];
+      tut(k); durum('okunuyor'); sonIstek = performance.now();
+      const son = await oku(tuval, k.B, { signal: k.ctl.signal, ara: r => { if (canli()) { k.satir = r; if (K === k) ciz(); } } });
+      if (!canli()) return; k.satir = son; k.bitti = true; if (K === k) { ciz(); durum(son.length ? 'tamam' : 'bos'); }
+    } catch (e) {
+      if (!canli() || k.ctl.signal.aborted) return; eski = eski.filter(x => x !== k); if (K === k) { K = null; kat.replaceChildren(); }
+      durdu = true; durum('hata', e);
+    }
+  }
+  async function bak(P) {      // yazı hâlâ aynı mı; yeni yazı girdiyse o kareyi oku
+    const k = K, T = k && izTers(k.M), c = kare(1600); sonBak = performance.now(); mesgul++;
+    try {
+      const B = await bul(c); if (!acik || K !== k || durdu) return;
+      if (k) { const o = kc.width / c.width, f = k.W / kc.width, yok = B.filter(b => { const [x, y] = izUygula(T, b.cx * o, b.cy * o); return !k.B.some(q => icte(q, x * f, y * f, q.en * .7)); }); if (!yok.length || yok.length < B.length * .35) { aralik = Math.min(8000, aralik * 1.4); return; } }
+      aralik = 2500; if (B.length) yeni(c, P, B);
+    } catch { } finally { mesgul = Math.max(0, mesgul - 1); }
+  }
+  function tik() {
+    if (!acik) return; const t = performance.now();
+    if (video.readyState >= 2 && kutu.clientWidth) {
+      const w = kutu.clientWidth, h = kutu.clientHeight, o = IZ / Math.max(w, h), W = Math.round(w * o / 8) * 8, H = Math.round(h * o / 8) * 8;
+      if (kc.width !== W || kc.height !== H) { kc.width = W; kc.height = H; eski.forEach(x => x.ctl.abort()); eski = []; K = null; onceki = null; kat.replaceChildren(); tur++; }      // ekran döndü
+      const P = kucuk(video, kesit());
+      if (onceki) { const a = onceki[2].g, b = P[2].g; let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); if (d / a.length > 5) sabit = t; }
+      onceki = P;
+      if (K) { if (izle(P)) { if (t - (K.sifir || 0) > 1000 && t - sabit > 300) { K.sifir = t; kaymaGider(P); } yerlestir(); } else birak(); }
+      if ((t - sabit > 400 || !K && t - Math.max(sonBak, sonIstek) > 4000) && !durdu && !mesgul) {
+        if (!K) { if (!(eski.length && tani(P)) && t - sonIstek > 2500 && t - sonBak > 900) { const c = kare(1600); yeni(c, kucuk(c)); } }
+        else if (K.bitti && t - sonBak > aralik) bak(kucuk(video, kesit()));
+      }
+    }
+    setTimeout(() => (video.requestVideoFrameCallback ? kareBekle() : requestAnimationFrame(tik)), 8);
+  }
+  function kareBekle() { let oldu = false; const git = () => { if (!oldu) { oldu = true; tik(); } }; video.requestVideoFrameCallback(git); setTimeout(git, 300); }
+  async function akisAc() {
+    akis = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    video.srcObject = akis; video.muted = true; video.playsInline = true; await video.play().catch(() => { });
+  }
+  const akisKapa = () => { if (akis) akis.getTracks().forEach(t => t.stop()); akis = null; video.srcObject = null; };
+  const gorunur = async () => { if (!acik) return; if (document.hidden) akisKapa(); else if (!akis) try { await akisAc(); if (!acik) akisKapa(); } catch (e) { durum('hata', e); } };
+  return {
+    async basla() {
+      if (acik) return; acik = true; durdu = false;
+      try { await akisAc(); } catch (e) { acik = false; akisKapa(); throw e; }
+      if (!acik) return akisKapa(); document.addEventListener('visibilitychange', gorunur); sabit = sonBak = performance.now(); onceki = null; aralik = 2500; durum('ara'); tik();
+    },
+    dur() { acik = false; tur++; eski.forEach(k => k.ctl.abort()); if (K) K.ctl.abort(); K = null; eski = []; mesgul = 0; kat.replaceChildren(); document.removeEventListener('visibilitychange', gorunur); akisKapa(); },
+    tekrar() { durdu = false; sonIstek = 0; durum('ara'); },
+    goster(v) { gizli = !v; ciz(); },
+    cek() {      // o anki kare ve üstündeki çeviriler
+      if (!video.videoWidth) return null; const c = kare(3600), W = kutu.clientWidth, H = kutu.clientHeight; let satirlar = [];
+      if (K) { const f = 1 / kc.width, M = K.M, a = Math.atan2(M[1], M[0]) * 180 / Math.PI, o = Math.hypot(M[0], M[1]); satirlar = K.satir.map(s => ({ ...s, bolge: cvBolge(s, H / W).map(b => { const [x, y] = izUygula(M, b.cx / f, b.cy / f); return { ...b, cx: x * f, cy: y * f, boy: b.boy * o, en: b.en * o, aci: b.aci + a }; }) })).filter(s => s.bolge.length); }
+      return { tuval: c, satirlar };
+    }
+  };
+}
+
 const CV = { tam: null, bak: null, satir: [], mod: 'tr', ctl: null, sec: false, p0: null };
 const cvEl = document.createElement('div');
 cvEl.id = 'ceviri'; cvEl.setAttribute('role', 'dialog'); cvEl.setAttribute('aria-label', 'Kamerayla çeviri');
 cvEl.innerHTML = `<div class="cv-top"><h2>Çeviri</h2>${closeBtn}</div>
+<div class="cv-gor"><video playsinline muted autoplay></video><div class="kat"></div><p class="cv-cdr" role="status"></p></div>
 <div class="cv-ic"><div class="cv-bos">${ikon('translate', 48)}<span>Tabelayı, menüyü ya da etiketi çek, Türkçesi fotoğrafın üstünde çıksın.</span></div>
 <div class="cv-son" hidden><div class="cv-sahne"><canvas></canvas><div class="cv-ets"></div><div class="cv-kutu" hidden></div></div>
 <div class="cv-dug"><button data-cv="tr">Çeviri</button><button data-cv="no">Numara</button><button data-cv="ja">Orijinal</button><button data-cv="sec" aria-pressed="false">Bölge seç</button><button data-cv="tum" hidden>Tümü</button></div>
 <p class="cv-dr" role="status"></p><div class="cv-dug"><button data-cv="dur" hidden>Durdur</button><button data-cv="tekrar" hidden>Yeniden dene</button></div>
 <div class="cv-yers"></div><ol></ol></div></div>
-<div class="cv-alt"><label class="ana">${ikon('camera')}Çek<input type="file" accept="image/*" capture="environment"></label><label>Fotoğraf seç<input type="file" accept="image/*"></label></div>`;
+<div class="cv-alt cv-duz"><button class="ana" data-cv="kamera">${ikon('camera')}Kamera</button><label class="ana cv-yerli">${ikon('camera')}Çek<input type="file" accept="image/*" capture="environment"></label><label>Fotoğraf seç<input type="file" accept="image/*"></label></div>
+<div class="cv-alt cv-cek"><label>Fotoğraf seç<input type="file" accept="image/*"></label><button class="cv-obt" data-cv="cek" aria-label="Fotoğrafı çek ve çevir"></button><button data-cv="gizle" aria-pressed="false">Orijinal</button></div>`;
 $('#app').appendChild(cvEl);
 const cvQ = s => cvEl.querySelector(s), cvB = k => cvQ(`[data-cv="${k}"]`), cvSahne = cvQ('.cv-sahne'), cvCv = cvQ('canvas');
-TGO.m_ceviri = () => cvEl.classList.add('show');
-function cvKapat() { if (CV.ctl) CV.ctl.abort(); cvEl.classList.remove('show'); }
+/* canlı kamera: ekran açılınca başlar, yazıyı görünce çevirir. Açılamazsa telefonun kendi kamerasıyla fotoğraf çekilir. */
+const cvMotorSonuc = new WeakMap();      // aynı kare iki kez okunmasın
+const cvOku = (c, signal) => { if (!cvMotorSonuc.has(c)) cvMotorSonuc.set(c, (async () => { const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); if (!b) throw { code: 'resim' }; return cvSatirlar(await window.japoncaMotoru(b, { signal: signal || new AbortController().signal })); })()); return cvMotorSonuc.get(c); };
+const cvSatirlar = s => cvSirala((s && s.satirlar || []).filter(x => x && x.tr).map(x => ({ ...x, tr: String(x.tr), ja: String(x.ja || '') })));
+const cvCdr = t => { cvQ('.cv-cdr').textContent = t || ''; };
+const cvCanliDurum = { ara: 'Yazıya tut, biraz sabit dur', yok: 'Yazı görünmüyor, biraz yaklaş', okunuyor: 'Çevriliyor', tamam: '', bos: 'Japonca yazı görünmüyor' };
+const cvC = cvCanli(cvQ('.cv-gor'), {
+  sinif: 'cv-et', tikla: s => cvCdr(s.ja), oku: c => cvOku(c),
+  bul: async c => (await cvOku(c)).flatMap(s => cvBolge(s, c.height / c.width).map(b => ({ ...b, cx: b.cx * c.width, cy: b.cy * c.width, boy: b.boy * c.width, en: b.en * c.width }))),
+  durum: (k, e) => cvCdr(k === 'hata' ? (CV_HATA[e && e.code] || 'Çevrilemedi. Yeniden denemek için dokun') : cvCanliDurum[k]), });
+const cvGizle = v => { cvB('gizle').setAttribute('aria-pressed', v); cvC.goster(!v); };
+async function cvKamera() {
+  if (CV.ctl) CV.ctl.abort();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return cvEl.classList.add('yerli');
+  cvEl.classList.add('canli'); cvGizle(false); cvCdr('Kamera açılıyor');
+  try { await cvC.basla(); } catch (e) { cvEl.classList.remove('canli'); cvEl.classList.add('yerli'); toast(e && e.name === 'NotAllowedError' ? 'Kamera izni yok' : 'Canlı kamera açılamadı'); }
+}
+const cvKameraKapa = () => { cvC.dur(); cvEl.classList.remove('canli'); };
+TGO.m_ceviri = () => { cvEl.classList.add('show'); cvKamera(); };
+function cvKapat() { cvKameraKapa(); if (CV.ctl) CV.ctl.abort(); cvEl.classList.remove('show'); }
 const cvDurum = (t, hata) => { const e = cvQ('.cv-dr'); e.textContent = t || ''; e.classList.toggle('hata', !!hata); };
 function cvCiz() {
   const ets = cvQ('.cv-ets'); ets.replaceChildren();
@@ -5653,24 +5867,24 @@ function cvIsaret(i, git) {
 }
 function cvSecim(v) { CV.sec = v; CV.p0 = null; cvQ('.cv-kutu').hidden = true; cvQ('.cv-ets').hidden = v; cvSahne.classList.toggle('sec', v); cvB('sec').setAttribute('aria-pressed', v); if (v) cvDurum('Çevrilecek yeri parmağınla çerçevele.'); }
 const cvTuval = (k, x, y, w, h, enb) => { const o = Math.min(1, enb / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * o)); c.height = Math.max(1, Math.round(h * o)); c.getContext('2d').drawImage(k, x, y, w, h, 0, 0, c.width, c.height); return c; };
-function cvBak(c, parca) {
+function cvBak(c, parca, hazir) {
+  cvKameraKapa();
   CV.bak = c; cvQ('.cv-bos').hidden = true; cvQ('.cv-bos').style.display = 'none'; cvQ('.cv-son').hidden = false;
   cvCv.width = c.width; cvCv.height = c.height; cvCv.getContext('2d').drawImage(c, 0, 0);
-  cvSahne.style.maxWidth = `calc(62vh * ${c.width / c.height})`; cvB('tum').hidden = !parca; cvSecim(false); cvCevir();
+  cvSahne.style.maxWidth = `calc(62vh * ${c.width / c.height})`; cvB('tum').hidden = !parca; cvSecim(false); cvCevir(hazir);
 }
 const CV_HATA = { dil: 'Japonca dil dosyası henüz inmedi. İnternete bağlanıp yeniden dene.', internet: 'Bu adım için internet gerekiyor. Bağlanıp yeniden dene.' };
-async function cvCevir() {
+async function cvCevir(hazir) {
   if (CV.ctl) CV.ctl.abort();
   const ctl = CV.ctl = new AbortController(), benim = () => CV.ctl === ctl;
-  CV.satir = []; CV.mod = 'tr'; cvCiz(); cvListe(); cvDurum('Yazılar okunuyor'); cvB('dur').hidden = false; cvB('tekrar').hidden = true;
+  CV.satir = hazir || []; CV.mod = 'tr'; cvCiz(); cvListe(); cvDurum('Yazılar okunuyor'); cvB('dur').hidden = false; cvB('tekrar').hidden = true;
   try {
     const blob = await new Promise(r => cvTuval(CV.bak, 0, 0, CV.bak.width, CV.bak.height, 2000).toBlob(r, 'image/jpeg', .9));
     if (!blob) throw { code: 'resim' };
     if (ctl.signal.aborted) throw { code: 'iptal' };
     const s = await Promise.race([window.japoncaMotoru(blob, { signal: ctl.signal }), new Promise((_, no) => ctl.signal.addEventListener('abort', () => no({ code: 'iptal' })))]);
     if (!benim()) return;
-    CV.satir = (s && s.satirlar || []).filter(x => x && x.tr).map(x => ({ ...x, tr: String(x.tr), ja: String(x.ja || '') }));
-    CV.satir = cvSirala(CV.satir);
+    CV.satir = cvSatirlar(s);
     cvCiz(); cvListe(); cvDurum(CV.satir.length ? '' : 'Japonca yazı bulunamadı. Yaklaşıp yeniden çek ya da bölge seç.');
   } catch (e) {
     if (!benim()) return;
@@ -5685,10 +5899,13 @@ cvEl.querySelectorAll('input').forEach(i => i.addEventListener('change', async (
 cvEl.addEventListener('click', e => {
   if (e.target.closest('.closex')) return cvKapat();
   const y = e.target.closest('[data-yer]'); if (y) { cvKapat(); fwd(() => selectPoi(y.dataset.yer, true)); return; }
-  const et = e.target.closest('.cv-et'); if (et) return cvIsaret(et.dataset.i, true);
+  const et = e.target.closest('.cv-ets .cv-et'); if (et) return cvIsaret(et.dataset.i, true);
   const li = e.target.closest('li'); if (li) return cvIsaret(li.dataset.i);
+  if (e.target.closest('.cv-gor') && !e.target.closest('.cv-et')) return cvC.tekrar();
   const b = e.target.closest('[data-cv]'); if (!b) return; const k = b.dataset.cv;
-  if (k === 'sec') { cvSecim(!CV.sec); if (!CV.sec) cvDurum(''); } else if (k === 'tum') cvBak(CV.tam); else if (k === 'dur') CV.ctl.abort(); else if (k === 'tekrar') cvCevir(); else { CV.mod = k; cvCiz(); }
+  if (k === 'kamera') cvKamera(); else if (k === 'gizle') cvGizle(b.getAttribute('aria-pressed') !== 'true');
+  else if (k === 'cek') { const r = cvC.cek(); if (r) { CV.tam = r.tuval; cvBak(CV.tam, false, r.satirlar.length ? r.satirlar : null); } }
+  else if (k === 'sec') { cvSecim(!CV.sec); if (!CV.sec) cvDurum(''); } else if (k === 'tum') cvBak(CV.tam); else if (k === 'dur') CV.ctl.abort(); else if (k === 'tekrar') cvCevir(); else { CV.mod = k; cvCiz(); }
 });
 const cvYer = e => { const r = cvSahne.getBoundingClientRect(), k = v => Math.max(0, Math.min(1, v)); return [k((e.clientX - r.left) / r.width), k((e.clientY - r.top) / r.height)]; };
 const cvDik = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])];
